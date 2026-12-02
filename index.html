@@ -76,7 +76,7 @@ const uid=()=>Math.random().toString(36).slice(2,10);
 /* ---------- Meertaligheid (NL / EN / FR / IT) & Dag/Nacht Modus ---------- */
 const LANGS = {
  nl: {
-  code:'nl', locale:'nl-NL', flag:'🇳🇱', name:'Nederlands',
+  code:'nl', locale:'nl-BE', flag:'🇧🇪', name:'Nederlands (BE)',
   sport_wielrennen:'Wielrennen', sport_ski:'Skiën/Snowboarden', sport_hiken:'Hiken', sport_trip:'Trip',
   nav_explore:'Explore', nav_upcoming:'Aankomend', nav_history:'Geschiedenis', nav_new:'Nieuw',
   sub_explore:'Publieke tochten in de buurt',
@@ -276,7 +276,7 @@ const LANGS = {
 let curLang = localStorage.getItem('sp_lang') || 'nl';
 if(!LANGS[curLang]) curLang = 'nl';
 const L = k => (LANGS[curLang] && LANGS[curLang][k]) || LANGS.nl[k] || k;
-const curLocale = () => (LANGS[curLang] && LANGS[curLang].locale) || 'nl-NL';
+const curLocale = () => (LANGS[curLang] && LANGS[curLang].locale) || 'nl-BE';
 
 function setLang(code){
  if(!LANGS[code])return;
