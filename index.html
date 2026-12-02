@@ -68,7 +68,6 @@ input,select,textarea{font:inherit}
 const DEFAULT_SB_URL = 'https://bdqrjhebyqevdyhncepw.supabase.co';
 const DEFAULT_SB_KEY = 'sb_publishable_2KILhj79jrbSVbusAjnCSw_SMvxRvhA';
 
-
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const uid=()=>Math.random().toString(36).slice(2,10);
@@ -116,7 +115,8 @@ const LANGS = {
   f_owner:'Jouw naam (organisator)', f_type:'Soort activiteit', f_title:'Titel', f_date:'Datum', f_time:'Tijd',
   f_loc:'Startlocatie', f_vis:'Zichtbaarheid', f_vis_pub_sub:'Zichtbaar in Explore', f_vis_priv_sub:'Alleen via link',
   f_desc:'Beschrijving / route-info', f_gpx:'GPX-bestand (optioneel)', f_gpx_up:'Upload .gpx', f_gpx_other:'Ander .gpx-bestand kiezen',
-  f_parts:'Onderdelen (zet uit wat je niet nodig hebt)', f_gear_list:'Wie neemt wat mee? (één item per regel)',
+  f_parts:'Onderdelen (zet uit wat je niet nodig hebt)',
+  f_banner:'Header-banner', banner_sport:'Sportkleur', banner_photo:'Eigen foto', banner_none:'Geen banner', banner_upload:'Kies bannerfoto', banner_change:'Andere bannerfoto kiezen', banner_remove:'Foto wissen', f_gear_list:'Wie neemt wat mee? (één item per regel)',
   tpl_btn:'Sjabloon', btn_save:'Opslaan', btn_create:'Maak tocht aan', del_event_btn:'Tocht verwijderen',
   notifs_title:'Meldingen', notifs_new:'nieuw', notifs_read_all:'Alles gelezen', notifs_clear:'Meldingen wissen',
   notifs_empty:'Nog geen meldingen.', notifs_empty_sub:'Zet jezelf op Gaat of Misschien bij een tocht om updates en chatberichten te ontvangen.',
@@ -165,7 +165,8 @@ const LANGS = {
   f_owner:'Your name (organizer)', f_type:'Activity type', f_title:'Title', f_date:'Date', f_time:'Time',
   f_loc:'Start location', f_vis:'Visibility', f_vis_pub_sub:'Visible in Explore', f_vis_priv_sub:'Only via link',
   f_desc:'Description / route notes', f_gpx:'GPX file (optional)', f_gpx_up:'Upload .gpx', f_gpx_other:'Choose another .gpx',
-  f_parts:'Modules (toggle off what you don’t need)', f_gear_list:'Packing list (one item per line)',
+  f_parts:'Modules (toggle off what you don’t need)',
+  f_banner:'Header banner', banner_sport:'Sport color', banner_photo:'Custom photo', banner_none:'No banner', banner_upload:'Choose banner photo', banner_change:'Choose another photo', banner_remove:'Remove photo', f_gear_list:'Packing list (one item per line)',
   tpl_btn:'Template', btn_save:'Save', btn_create:'Create event', del_event_btn:'Delete event',
   notifs_title:'Notifications', notifs_new:'new', notifs_read_all:'Mark all read', notifs_clear:'Clear notifications',
   notifs_empty:'No notifications yet.', notifs_empty_sub:'RSVP Going or Maybe on an event to get live chat and update alerts.',
@@ -214,7 +215,8 @@ const LANGS = {
   f_owner:'Votre nom (organisateur)', f_type:'Type d’activité', f_title:'Titre', f_date:'Date', f_time:'Heure',
   f_loc:'Lieu de départ', f_vis:'Visibilité', f_vis_pub_sub:'Visible dans Explorer', f_vis_priv_sub:'Uniquement via lien',
   f_desc:'Description / infos parcours', f_gpx:'Fichier GPX (optionnel)', f_gpx_up:'Importer .gpx', f_gpx_other:'Choisir un autre .gpx',
-  f_parts:'Modules (désactivez l’inutile)', f_gear_list:'Matériel (un élément par ligne)',
+  f_parts:'Modules (désactivez l’inutile)',
+  f_banner:'Bannière d’en-tête', banner_sport:'Couleur sport', banner_photo:'Photo perso', banner_none:'Sans bannière', banner_upload:'Choisir une photo', banner_change:'Changer de photo', banner_remove:'Supprimer la photo', f_gear_list:'Matériel (un élément par ligne)',
   tpl_btn:'Modèle', btn_save:'Enregistrer', btn_create:'Créer la sortie', del_event_btn:'Supprimer la sortie',
   notifs_title:'Notifications', notifs_new:'nouveau(x)', notifs_read_all:'Tout lu', notifs_clear:'Effacer',
   notifs_empty:'Aucune notification.', notifs_empty_sub:'Indiquez Je viens ou Peut-être pour recevoir les messages et mises à jour.',
@@ -263,7 +265,8 @@ const LANGS = {
   f_owner:'Il tuo nome (organizzatore)', f_type:'Tipo di attività', f_title:'Titolo', f_date:'Data', f_time:'Ora',
   f_loc:'Luogo di partenza', f_vis:'Visibilità', f_vis_pub_sub:'Visibile in Esplora', f_vis_priv_sub:'Solo tramite link',
   f_desc:'Descrizione / info percorso', f_gpx:'File GPX (opzionale)', f_gpx_up:'Carica .gpx', f_gpx_other:'Scegli un altro .gpx',
-  f_parts:'Sezioni (disattiva ciò che non serve)', f_gear_list:'Attrezzatura (un elemento per riga)',
+  f_parts:'Sezioni (disattiva ciò che non serve)',
+  f_banner:'Banner intestazione', banner_sport:'Colore sport', banner_photo:'Foto personale', banner_none:'Nessun banner', banner_upload:'Scegli foto banner', banner_change:'Cambia foto banner', banner_remove:'Rimuovi foto', f_gear_list:'Attrezzatura (un elemento per riga)',
   tpl_btn:'Modello', btn_save:'Salva', btn_create:'Crea uscita', del_event_btn:'Elimina uscita',
   notifs_title:'Notifiche', notifs_new:'nuove', notifs_read_all:'Segna tutte lette', notifs_clear:'Cancella notifiche',
   notifs_empty:'Nessuna notifica.', notifs_empty_sub:'Seleziona Partecipo o Forse per ricevere avvisi su chat e modifiche.',
@@ -890,6 +893,33 @@ function openNotifsModal(){
 }
 
 /* ---------- Profiel, Avatars & Initialen ---------- */
+
+// Verklein geüploade bannerfoto liggend/breed (max 960px breed) naar JPEG zodat hij vlot laadt & opslaat
+function compressBannerPhoto(file){
+ return new Promise((resolve,reject)=>{
+  const reader=new FileReader();
+  reader.onload=ev=>{
+   const img=new Image();
+   img.onload=()=>{
+    const maxW=960, maxH=540;
+    let w=img.width, h=img.height;
+    const ratio=Math.min(maxW/w, maxH/h, 1);
+    w=Math.max(1,Math.round(w*ratio));
+    h=Math.max(1,Math.round(h*ratio));
+    const canvas=document.createElement('canvas');
+    canvas.width=w;canvas.height=h;
+    const ctx=canvas.getContext('2d');
+    ctx.drawImage(img,0,0,w,h);
+    resolve(canvas.toDataURL('image/jpeg',0.80));
+   };
+   img.onerror=reject;
+   img.src=ev.target.result;
+  };
+  reader.onerror=reject;
+  reader.readAsDataURL(file);
+ });
+}
+
 function getInitials(name){
  const parts=String(name||'').trim().split(/\s+/).filter(Boolean);
  if(!parts.length)return'?';
@@ -1126,16 +1156,16 @@ async function sendMsg(text){
 }
 
 /* ---------- Lists & Navigation (incl. Dag/Nacht & Taal-knoppen) ---------- */
-const langBtn=()=>`<button data-act="openlang" title="${esc(L('lang_lbl'))}" class="h-8 px-2 rounded-full bg-white/20 hover:bg-white/30 text-[11px] font-black uppercase flex items-center gap-1 backdrop-blur"><span>${LANGS[curLang].flag}</span><span>${curLang.toUpperCase()}</span></button>`;
-const bellBtn=()=>{const n=unreadCount();return`<button data-act="notifs" title="${esc(L('notifs_title'))}" class="relative w-8 h-8 rounded-full bg-white/20 hover:bg-white/30 flex items-center justify-center backdrop-blur">${ic('bell','w-4 h-4')}<span data-bell-badge class="${n?'':'hidden'} absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-rose-500 text-white text-[10px] font-black flex items-center justify-center shadow">${n>9?'9+':n}</span></button>`};
+const langBtn=(plain=false)=>`<button data-act="openlang" title="${esc(L('lang_lbl'))}" class="h-8 px-2 rounded-full ${plain?'bg-slate-100 hover:bg-slate-200 text-slate-800':'bg-white/20 hover:bg-white/30 text-white'} text-[11px] font-black uppercase flex items-center gap-1 backdrop-blur"><span>${LANGS[curLang].flag}</span><span>${curLang.toUpperCase()}</span></button>`;
+const bellBtn=(plain=false)=>{const n=unreadCount();return`<button data-act="notifs" title="${esc(L('notifs_title'))}" class="relative w-8 h-8 rounded-full ${plain?'bg-slate-100 hover:bg-slate-200 text-slate-800':'bg-white/20 hover:bg-white/30 text-white'} flex items-center justify-center backdrop-blur">${ic('bell','w-4 h-4')}<span data-bell-badge class="${n?'':'hidden'} absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-rose-500 text-white text-[10px] font-black flex items-center justify-center shadow">${n>9?'9+':n}</span></button>`};
 
-const userPill=()=>{
+const userPill=(plain=false)=>{
  if(user){
   const nm=currentActorName();
   const av=getUserAvatar();
-  return`<div class="flex items-center gap-1">${langBtn()}${bellBtn()}<button data-act="auth" title="${esc(nm)}" class="text-xs font-bold bg-white/20 hover:bg-white/30 pl-1 pr-2.5 py-1 rounded-full flex items-center gap-1.5 backdrop-blur">${avatarBadge(nm,av,'w-6 h-6 text-[10px]')}<span>${esc(L('profile'))}</span></button></div>`;
+  return`<div class="flex items-center gap-1">${langBtn(plain)}${bellBtn(plain)}<button data-act="auth" title="${esc(nm)}" class="text-xs font-bold ${plain?'bg-slate-100 hover:bg-slate-200 text-slate-800':'bg-white/20 hover:bg-white/30 text-white'} pl-1 pr-2.5 py-1 rounded-full flex items-center gap-1.5 backdrop-blur">${avatarBadge(nm,av,'w-6 h-6 text-[10px]')}<span>${esc(L('profile'))}</span></button></div>`;
  }
- return`<div class="flex items-center gap-1">${langBtn()}${bellBtn()}<button data-act="auth" class="text-xs font-bold bg-white/20 hover:bg-white/30 px-2.5 py-1.5 rounded-full flex items-center gap-1 backdrop-blur">${ic('log-in','w-3.5 h-3.5')}<span>${esc(L('login'))}</span></button></div>`;
+ return`<div class="flex items-center gap-1">${langBtn(plain)}${bellBtn(plain)}<button data-act="auth" class="text-xs font-bold ${plain?'bg-slate-100 hover:bg-slate-200 text-slate-800':'bg-white/20 hover:bg-white/30 text-white'} px-2.5 py-1.5 rounded-full flex items-center gap-1 backdrop-blur">${ic('log-in','w-3.5 h-3.5')}<span>${esc(L('login'))}</span></button></div>`;
 };
 
 const fmtShort=d=>{try{return new Date(d+'T12:00').toLocaleDateString(curLocale(),{weekday:'short',day:'numeric',month:'short'})}catch(x){return d}};
@@ -1201,7 +1231,7 @@ function viewList(h){const td=today();let Lst,ti,sub,emp;
  const sortOpts=[['date','calendar',L('sort_date')],['dist','map-pin',L('sort_dist')],['length','route',L('sort_length')]];
 
  return`<header class="-mx-3 bg-gradient-to-br from-emerald-700 to-lime-500 text-white px-4 pt-5 pb-6 rounded-b-3xl shadow-md">
-  <div class="flex items-center justify-between gap-2"><div class="font-black text-lg flex items-center gap-1.5 shrink-0">${ic('mountain-snow','w-5 h-5')}SquadPlan</div>${userPill()}</div>
+  <div class="flex items-center justify-between gap-2"><div class="font-black text-lg flex items-center gap-1.5 shrink-0">${ic('mountain-snow','w-5 h-5')}SquadPlan</div>${userPill(isPlain)}</div>
   <h1 class="text-3xl font-black mt-3">${esc(ti)}</h1><p class="text-sm opacity-90">${esc(sub)}</p>
 
   <div class="mt-3 pt-3 border-t border-white/15 space-y-2">
@@ -1435,6 +1465,26 @@ const statBox=g=>`<div class="grid grid-cols-3 gap-2 text-center">
 const sw=(l,on,act,k)=>`<button data-act="${act}" data-k="${k}" class="flex-1 flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl border-2 text-sm font-bold ${on?'border-orange-500 bg-orange-50 text-orange-700':'border-slate-200 text-slate-400'}">${esc(l)}<span class="w-9 h-5 rounded-full p-0.5 flex ${on?'bg-orange-500 justify-end':'bg-slate-300 justify-start'}"><span class="w-4 h-4 rounded-full bg-white"></span></span></button>`;
 const card=(t,i,body,extra='')=>`<section class="bg-white rounded-2xl shadow-sm border border-emerald-900/5 p-4 mt-3"><div class="flex items-center justify-between mb-3"><h2 class="font-extrabold text-lg flex items-center gap-2"><span class="text-orange-500">${ic(i,'w-5 h-5')}</span>${esc(t)}</h2>${extra}</div>${body}</section>`;
 
+
+function eventHeaderHtml(e,t,innerHtml){
+ const mode=e.bannerStyle||'sport';
+ if(mode==='photo'&&e.bannerPhoto){
+  return`<header class="-mx-3 relative overflow-hidden text-white px-4 pt-5 pb-8 rounded-b-3xl shadow-md bg-slate-900">
+   <img src="${esc(e.bannerPhoto)}" alt="${esc(e.title)}" class="absolute inset-0 w-full h-full object-cover object-center pointer-events-none">
+   <div class="absolute inset-0 bg-gradient-to-b from-black/55 via-black/45 to-black/75 pointer-events-none"></div>
+   <div class="relative z-10">${innerHtml}</div>
+  </header>`;
+ }
+ if(mode==='none'){
+  return`<header class="-mx-3 bg-white text-slate-900 border-b border-slate-200 px-4 pt-5 pb-8 rounded-b-3xl shadow-xs">
+   ${innerHtml}
+  </header>`;
+ }
+ return`<header class="-mx-3 bg-gradient-to-br ${t.bg} text-white px-4 pt-5 pb-8 rounded-b-3xl shadow-md">
+  ${innerHtml}
+ </header>`;
+}
+
 function viewEvent(){const e=S.ev,t=T[e.type]||T.wielrennen,past=e.date<today();
  const w=wxData;
  const cnt=s=>(e.rsvp||[]).filter(r=>r.s===s).length;
@@ -1464,18 +1514,22 @@ function viewEvent(){const e=S.ev,t=T[e.type]||T.wielrennen,past=e.date<today();
  const coords=evCoords(e);
  const navUrl=coords?`https://www.google.com/maps/dir/?api=1&destination=${coords[0]},${coords[1]}`:`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(e.loc)}`;
 
- return`<header class="-mx-3 bg-gradient-to-br ${t.bg} text-white px-4 pt-5 pb-8 rounded-b-3xl shadow-md">
-  <div class="flex items-center justify-between gap-2"><div class="font-black tracking-tight text-lg flex items-center gap-1.5 shrink-0">${ic('mountain-snow','w-5 h-5')}SquadPlan</div><div class="flex items-center gap-1.5">${userPill()}<button data-act="go" data-h="explore" class="text-xs font-bold bg-white/20 hover:bg-white/30 px-2.5 py-1.5 rounded-full flex items-center gap-1">${ic('arrow-left')}<span>${esc(L('back'))}</span></button></div></div>
-  <span class="inline-flex items-center gap-1.5 mt-5 bg-white/25 backdrop-blur px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wide">${ic(t.icon)}${esc(sportLabel(e.type))}</span><span class="ml-1.5 inline-flex mt-5 bg-black/20 px-3 py-1 rounded-full text-xs font-bold">${e.vis==='private'?L('vis_private'):L('vis_public')}</span>
-  <h1 class="text-3xl font-black leading-tight mt-2">${esc(e.title)}</h1><div class="text-sm opacity-90">${esc(L('org_by'))} ${esc(e.ownerName||'—')}</div>
+ const isPlain=(e.bannerStyle||'sport')==='none';
+ const topBtnCls=isPlain?'bg-slate-100 hover:bg-slate-200 text-slate-800':'bg-white/20 hover:bg-white/30 text-white';
+ const navBtnCls=isPlain?'bg-orange-500 text-white hover:bg-orange-600':'bg-white text-slate-900 hover:bg-white/90';
+ const headerInner=`
+  <div class="flex items-center justify-between gap-2"><div class="font-black tracking-tight text-lg flex items-center gap-1.5 shrink-0">${ic('mountain-snow','w-5 h-5')}SquadPlan</div><div class="flex items-center gap-1.5">${userPill(isPlain)}<button data-act="go" data-h="explore" class="text-xs font-bold ${topBtnCls} px-2.5 py-1.5 rounded-full flex items-center gap-1">${ic('arrow-left')}<span>${esc(L('back'))}</span></button></div></div>
+  <span class="inline-flex items-center gap-1.5 mt-5 ${isPlain?'bg-orange-100 text-orange-800':'bg-white/25 backdrop-blur text-white'} px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wide">${ic(t.icon)}${esc(sportLabel(e.type))}</span><span class="ml-1.5 inline-flex mt-5 ${isPlain?'bg-slate-100 text-slate-700':'bg-black/20 text-white'} px-3 py-1 rounded-full text-xs font-bold">${e.vis==='private'?L('vis_private'):L('vis_public')}</span>
+  <h1 class="text-3xl font-black leading-tight mt-2">${esc(e.title)}</h1><div class="text-sm ${isPlain?'text-slate-500':'opacity-90'}">${esc(L('org_by'))} ${esc(e.ownerName||'—')}</div>
   <div class="mt-3 space-y-1.5 text-sm font-semibold">
    <div class="flex gap-2 items-center capitalize">${ic('calendar')}${fmtDate(e.date)}</div>
    <div class="flex gap-2 items-center">${ic('clock')}${esc(e.time)}</div>
    <div class="flex gap-2 items-start justify-between gap-2">
     <div class="flex gap-2 items-start">${ic('map-pin','w-4 h-4 mt-0.5 shrink-0')}<span>${esc(e.loc)}</span></div>
-    <a href="${navUrl}" target="_blank" rel="noopener" class="shrink-0 bg-white text-slate-900 hover:bg-white/90 text-xs font-extrabold px-2.5 py-1 rounded-full inline-flex items-center gap-1 shadow-xs active:scale-95">${ic('navigation','w-3.5 h-3.5 text-orange-500')}${esc(L('navigate'))}</a>
+    <a href="${navUrl}" target="_blank" rel="noopener" class="shrink-0 ${navBtnCls} text-xs font-extrabold px-2.5 py-1 rounded-full inline-flex items-center gap-1 shadow-xs active:scale-95">${ic('navigation','w-3.5 h-3.5 '+(isPlain?'text-white':'text-orange-500'))}${esc(L('navigate'))}</a>
    </div>
-  </div></header>
+  </div>`;
+ return eventHeaderHtml(e,t,headerInner);
   ${offlineBanner()}
   ${wxBox}
   ${e.desc?card(L('sec_info'),'info',`<p class="text-sm leading-relaxed text-slate-700 whitespace-pre-line">${esc(e.desc)}</p>`):''}
@@ -1501,6 +1555,21 @@ function viewNew(){const d=draft;
  <div class="grid grid-cols-2 gap-2">${[[L('f_date'),'date','date'],[L('f_time'),'time','time']].map(([l,i,t])=>`<div>${lbl(l)}<input id="f-${i}" type="${t}" class="${inp}" value="${esc(d[i])}"></div>`).join('')}</div>
  ${lbl(L('f_loc'))}<input id="f-loc" class="${inp}" value="${esc(d.loc)}">
  ${lbl(L('f_vis'))}<div class="grid grid-cols-2 gap-2">${[['public',L('vis_public'),L('f_vis_pub_sub')],['private',L('vis_private'),L('f_vis_priv_sub')]].map(([k,l,s])=>`<button data-act="vis" data-k="${k}" class="py-2.5 rounded-xl border-2 text-sm font-bold ${d.vis===k?'bg-slate-900 border-slate-900 text-white':'border-slate-200'}">${l}<div class="text-[10px] font-normal opacity-70">${esc(s)}</div></button>`).join('')}</div>
+ ${lbl(L('f_banner'))}
+ <div class="grid grid-cols-3 gap-2">
+  ${[['sport','palette',L('banner_sport')],['photo','image',L('banner_photo')],['none','minus-circle',L('banner_none')]].map(([k,i,l])=>`<button data-act="bannermode" data-k="${k}" class="py-2.5 px-2 rounded-xl border-2 text-xs font-bold flex items-center justify-center gap-1.5 transition ${(d.bannerStyle||'sport')===k?'bg-slate-900 border-slate-900 text-white':'border-slate-200 text-slate-700'}">${ic(i,'w-3.5 h-3.5')}<span>${esc(l)}</span></button>`).join('')}
+ </div>
+ ${(d.bannerStyle||'sport')==='photo'?`
+  <div class="mt-2.5 space-y-2">
+   <label class="flex items-center justify-center gap-2 border-2 border-dashed border-orange-300 bg-orange-50 text-orange-600 font-bold text-xs rounded-xl py-3 cursor-pointer">${ic('image-plus','w-4 h-4')}<span>${esc(d.bannerPhoto?L('banner_change'):L('banner_upload'))}</span><input id="f-banner-photo" type="file" accept="image/*" class="hidden"></label>
+   ${d.bannerPhoto?`
+    <div class="relative h-28 rounded-xl overflow-hidden border border-slate-200">
+     <img src="${esc(d.bannerPhoto)}" class="w-full h-full object-cover">
+     <button data-act="clearbannerphoto" class="absolute top-2 right-2 bg-black/65 hover:bg-black/80 text-white text-[11px] font-bold px-2.5 py-1 rounded-full">${esc(L('banner_remove'))}</button>
+    </div>
+   `:''}
+  </div>
+ `:''}
  ${lbl(L('f_max_spots'))}<input id="f-maxSpots" type="number" min="1" max="500" placeholder="${esc(L('f_max_ph'))}" class="${inp}" value="${esc(d.maxSpots||'')}">
  ${lbl(L('f_desc'))}<textarea id="f-desc" rows="3" class="${inp}">${esc(d.desc)}</textarea>
  ${lbl(L('f_gpx'))}<label class="flex items-center justify-center gap-2 border-2 border-dashed border-orange-300 bg-orange-50 text-orange-600 font-bold rounded-xl py-4 cursor-pointer">${ic('upload')}${esc(d.gpx?L('f_gpx_other'):L('f_gpx_up'))}<input id="f-gpx" type="file" accept=".gpx" class="hidden"></label>
@@ -1520,7 +1589,7 @@ function viewNew(){const d=draft;
 async function render(){
  maps.forEach(m=>{try{m.remove()}catch(e){}});maps=[];activeMap=null;hoverMarker=null;climbHighlight=null;
  const h=location.hash.slice(1)||'explore',nw=h==='nieuw',ev=h.startsWith('event-');
- if(nw&&!draft)draft={type:'wielrennen',title:'',date:'',time:'09:00',loc:'',desc:'',gpx:null,vis:'public',maxSpots:'',carpool:true,gearOn:true,gear:getGearTemplate('wielrennen'),gearCustom:false};
+ if(nw&&!draft)draft={type:'wielrennen',title:'',date:'',time:'09:00',loc:'',desc:'',gpx:null,vis:'public',bannerStyle:'sport',bannerPhoto:'',maxSpots:'',carpool:true,gearOn:true,gear:getGearTemplate('wielrennen'),gearCustom:false};
  if(ev){
   const targetId=h.slice(6);
   S.ev=EV.find(e=>e.id===targetId)||null;
@@ -1692,6 +1761,8 @@ document.addEventListener('click',async ev=>{const b=ev.target.closest('[data-ac
  if(a==='go'){location.hash=b.dataset.h;return}
  if(a==='open'){location.hash='event-'+b.dataset.id;return}
  if(a==='vis'){readForm();draft.vis=b.dataset.k;render();return}
+ if(a==='bannermode'){readForm();draft.bannerStyle=b.dataset.k;render();return}
+ if(a==='clearbannerphoto'){readForm();draft.bannerPhoto='';render();return}
  if(a==='sportfilter'){filterSport=b.dataset.k;render();return}
  if(a==='togglefilter'){
   if(b.dataset.k==='gpx')filterGpx=!filterGpx;
@@ -1749,7 +1820,9 @@ document.addEventListener('click',async ev=>{const b=ev.target.closest('[data-ac
   let lon=draft.gpx?draft.gpx.pts[0][1]:(locChanged?null:(draft.lon??null));
   if((lat==null||lon==null)&&draft.loc.trim()){const g=await geocodeLoc(draft.loc);if(g){lat=g.lat;lon=g.lon;}}
   const maxSpotsVal=Math.max(0,parseInt(draft.maxSpots,10)||0)||null;
-  const base={type:draft.type,title:draft.title.trim(),date:draft.date||today(),time:draft.time,loc:draft.loc||'—',desc:draft.desc,gpx:draft.gpx,vis:draft.vis,maxSpots:maxSpotsVal,carpool:draft.carpool,gearOn:draft.gearOn,lat,lon};
+  const bStyle=draft.bannerStyle||'sport';
+  const bPhoto=bStyle==='photo'?(draft.bannerPhoto||''):'';
+  const base={type:draft.type,title:draft.title.trim(),date:draft.date||today(),time:draft.time,loc:draft.loc||'—',desc:draft.desc,gpx:draft.gpx,vis:draft.vis,bannerStyle:bStyle,bannerPhoto:bPhoto,maxSpots:maxSpotsVal,carpool:draft.carpool,gearOn:draft.gearOn,lat,lon};
   let n;if(draft.editId){n=EV.find(x=>x.id===draft.editId);if(!n||!mine(n))return;Object.assign(n,base);normalizeWaitlist(n)}else{n={...base,id:uid(),owner:currentActorId(),ownerName:currentActorName()||'—',rsvp:[],cars:[],gear:draft.gearOn?draft.gear.split('\n').map(s=>s.trim()).filter(Boolean).map(text=>({id:uid(),text,by:'',byUid:''})):[]};EV.push(n)}
   S.ev=n;draft=null;await saveEvent(n);location.hash='event-'+n.id;toast('✅');return}
  if(a==='share'){share();return}
@@ -1820,6 +1893,16 @@ document.addEventListener('change',async ev=>{
    toast('✅');
    openAuthModal();render();
   }catch(x){}
+  return;
+ }
+ if(ev.target.id==='f-banner-photo'){
+  const f=ev.target.files[0];if(!f||!draft)return;
+  try{
+   toast('Bannerfoto verwerken…',1500);
+   draft.bannerPhoto=await compressBannerPhoto(f);
+   draft.bannerStyle='photo';
+   render();
+  }catch(x){toast('Kon foto niet laden')}
   return;
  }
  if(ev.target.id!=='f-gpx')return;const f=ev.target.files[0];if(!f)return;readForm();
