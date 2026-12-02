@@ -1529,7 +1529,8 @@ function viewEvent(){const e=S.ev,t=T[e.type]||T.wielrennen,past=e.date<today();
     <a href="${navUrl}" target="_blank" rel="noopener" class="shrink-0 ${navBtnCls} text-xs font-extrabold px-2.5 py-1 rounded-full inline-flex items-center gap-1 shadow-xs active:scale-95">${ic('navigation','w-3.5 h-3.5 '+(isPlain?'text-white':'text-orange-500'))}${esc(L('navigate'))}</a>
    </div>
   </div>`;
- return eventHeaderHtml(e,t,headerInner);
+ const hdrHtml = eventHeaderHtml(e,t,headerInner);
+ return`${hdrHtml}
   ${offlineBanner()}
   ${wxBox}
   ${e.desc?card(L('sec_info'),'info',`<p class="text-sm leading-relaxed text-slate-700 whitespace-pre-line">${esc(e.desc)}</p>`):''}
