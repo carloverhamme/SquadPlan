@@ -68,6 +68,7 @@ input,select,textarea{font:inherit}
 const DEFAULT_SB_URL = 'https://bdqrjhebyqevdyhncepw.supabase.co';
 const DEFAULT_SB_KEY = 'sb_publishable_2KILhj79jrbSVbusAjnCSw_SMvxRvhA';
 
+
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const uid=()=>Math.random().toString(36).slice(2,10);
@@ -1240,9 +1241,36 @@ const fmtDate=d=>{try{return new Date(d+'T12:00').toLocaleDateString(curLocale()
 const needName=()=>{if(!currentActorName()){toast('👆');const i=$('#me');if(i){i.focus();i.scrollIntoView({block:'center'})}return false}return true};
 
 /* ---------- Map, Interactief Hoogteprofiel & Climbfinder-analyse ---------- */
-function drawMap(id,g){
+
+async function ensureLeaflet(){
+ if(window.L && typeof window.L.map === 'function') return true;
+ const urls=[
+  'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js',
+  'https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js'
+ ];
+ for(const u of urls){
+  try{
+   await new Promise((res,rej)=>{
+    const s=document.createElement('script');
+    s.src=u;
+    s.onload=()=>res();
+    s.onerror=()=>rej();
+    document.head.appendChild(s);
+   });
+   if(window.L && typeof window.L.map === 'function') return true;
+  }catch(x){}
+ }
+ return false;
+}
+
+async function drawMap(id,g){
  const el=document.getElementById(id);
- if(!el||!window.L||!g||!g.pts||g.pts.length<2)return;
+ if(!el||!g||!g.pts||g.pts.length<2)return;
+ const ok=await ensureLeaflet();
+ if(!ok||typeof L?.map!=='function'){
+  toast('Kaartbibliotheek (Leaflet) kon niet geladen worden');
+  return;
+ }
  const m=L.map(el,{scrollWheelZoom:false});
  maps.push(m);
  activeMap=m;
