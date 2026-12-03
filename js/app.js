@@ -46,7 +46,7 @@ document.addEventListener('click',async ev=>{const b=ev.target.closest('[data-ac
   const sp=b.dataset.sport||'';
   const stLabel=e?({ja:L('tag_yes'),misschien:L('tag_maybe'),nee:L('tag_no'),wachtlijst:'⏳ '+L('waitlist_lbl')})[(e.rsvp||[]).find(x=>x.name.toLowerCase()===nm.toLowerCase())?.s]||L('tag_org'):L('tag_org');
   toggleFollowPerson(oUid,nm,av,bio,sp);
-  openMemberCard(nm,av,bio,sp,stLabel,oUid);
+//   openMemberCard(nm,av,bio,sp,stLabel,oUid);
   render();return;
  }
  if(a==='openfullprofile'){
