@@ -62,7 +62,11 @@ function openNotifsModal(){
     </button>
    `).join(''):`<div class="text-center py-10 text-slate-400 text-sm">${esc(L('notifs_empty'))}<br><span class="text-xs">${esc(L('notifs_empty_sub'))}</span></div>`}
   </div>
-  ${NOTIFS.length?`<button data-act="clearnotifs" class="mt-3 pt-2 border-t border-slate-100 text-xs font-bold text-slate-400 hover:text-rose-600 text-center w-full">${esc(L('notifs_clear'))}</button>`:''}
+  ${NOTIFS.length?`<button data-act="clearnotifs" class="mt-2 pt-2 border-t border-slate-100 text-xs font-bold text-slate-400 hover:text-rose-600 text-center w-full">${esc(L('notifs_clear'))}</button>`:''}
+  <div class="mt-3 pt-3 border-t border-slate-200">
+   <div class="text-xs font-extrabold uppercase tracking-wide text-slate-500 mb-2 flex items-center gap-1.5">${ic('users','w-3.5 h-3.5 text-orange-500')}<span>${esc(L('following_lbl'))} (${FOLLOWING.length})</span></div>
+   ${FOLLOWING.length?`<div class="flex flex-wrap gap-1.5">${FOLLOWING.map(f=>`<span class="inline-flex items-center gap-1.5 bg-slate-100 text-slate-800 pl-1.5 pr-2.5 py-1 rounded-full text-xs font-bold">${avatarBadge(f.name,f.avatar,'w-5 h-5 text-[9px]')}<span>${esc(f.name)}</span><button data-act="unfollow" data-uid="${esc(f.uid||'')}" data-name="${esc(f.name)}" title="${esc(L('unfollow_btn'))}" class="hover:text-rose-600 ml-0.5">×</button></span>`).join('')}</div>`:`<p class="text-[11px] text-slate-400">${esc(L('following_empty'))}</p>`}
+  </div>
  </div>`;
  lucide.createIcons();
 }
@@ -146,9 +150,11 @@ function getUserFavSport(){
  try{return localStorage.getItem('sp_sport_'+(currentActorId()||'local'))||''}catch(x){return''}
 }
 
-function openMemberCard(name, avatar, bio, favSport, statusLabel){
+function openMemberCard(name, avatar, bio, favSport, statusLabel, uid=''){
  const m=$('#modal');m.classList.remove('hidden');m.classList.add('flex');
  const sp=favSport&&T[favSport]?T[favSport]:null;
+ const isSelf=(uid&&uid===currentActorId())||(!uid&&name.toLowerCase()===currentActorName().toLowerCase());
+ const following=isFollowingPerson(uid,name);
  m.innerHTML=`<div class="bg-white rounded-3xl max-w-xs w-full p-5 shadow-2xl relative text-center border border-slate-200/60">
   <button data-act="closemodal" class="absolute top-3.5 right-3.5 w-8 h-8 rounded-full bg-slate-100 flex items-center justify-center">${ic('x','w-4 h-4')}</button>
   <div class="flex flex-col items-center mt-1">
@@ -162,6 +168,12 @@ function openMemberCard(name, avatar, bio, favSport, statusLabel){
    <div class="mt-3 w-full bg-slate-50 rounded-2xl p-3 border border-slate-200/70 text-xs text-slate-600 leading-relaxed">
     ${bio?esc(bio):'<span class="italic text-slate-400">—</span>'}
    </div>
+   ${!isSelf?`
+    <button data-act="togglefollow" data-uid="${esc(uid)}" data-name="${esc(name)}" data-avatar="${esc(avatar||'')}" data-bio="${esc(bio||'')}" data-sport="${esc(favSport||'')}" class="mt-3.5 w-full py-2.5 rounded-xl text-xs font-extrabold flex items-center justify-center gap-1.5 transition ${following?'bg-slate-900 text-white hover:bg-rose-600':'bg-orange-500 text-white hover:bg-orange-600 shadow-xs'}">
+     ${ic(following?'user-check':'user-plus','w-4 h-4')}
+     <span>${esc(following?L('following_btn'):L('follow_btn'))}</span>
+    </button>
+   `:''}
   </div>
  </div>`;
  lucide.createIcons();
@@ -297,36 +309,3 @@ function confirmDeleteModal(e){
  </div>`;
  lucide.createIcons();
 }
-
-/* ---------- Chat ---------- */
-const chatHtml=()=>msgs.length?msgs.map(m=>{const isMe=(m.uid&&m.uid===currentActorId())||m.name.toLowerCase()===currentActorName().toLowerCase();return`<div class="flex ${isMe?'justify-end':''}"><div class="max-w-[80%] rounded-2xl px-3 py-1.5 text-sm ${isMe?'bg-orange-500 text-white':'bg-slate-100'}"><div class="text-[10px] font-bold opacity-70">${esc(m.name)}</div>${esc(m.text)}</div></div>`}).join(''):`<p class="text-sm text-slate-400">${esc(L('no_msgs'))}</p>`;
-function paintChat(){const c=$('#chat');if(c){c.innerHTML=chatHtml();c.scrollTop=c.scrollHeight}}
-async function startChat(){
- const e=S.ev;if(!e)return;
- const cKey='sp_chat_'+e.id;
- if(sb&&navigator.onLine){
-  try{
-   const {data}=await sb.from('messages').select('*').eq('event_id',e.id).order('created_at',{ascending:true});
-   if(data){msgs=data;try{localStorage.setItem(cKey,JSON.stringify(msgs))}catch(x){}paintChat();return;}
-  }catch(x){}
- }
- try{const cached=JSON.parse(localStorage.getItem(cKey));if(Array.isArray(cached)){msgs=cached;paintChat();return}}catch(x){}
- msgs=e.chat||[];paintChat();
-}
-async function sendMsg(text){
- const e=S.ev,m={id:uid(),event_id:e.id,uid:currentActorId(),name:currentActorName(),text,created_at:new Date().toISOString()};
- if(sb){
-  const tempId='temp_'+uid();
-  msgs.push({...m,id:tempId,_pending:true});paintChat();
-  const {data,error}=await sb.from('messages').insert({event_id:e.id,uid:m.uid,name:m.name,text:m.text}).select().single();
-  if(error){
-   msgs=msgs.filter(x=>x.id!==tempId);paintChat();
-   toast('Error: '+error.message);
-  }else if(data){
-   const alreadyViaRt=msgs.some(x=>x.id===data.id);
-   msgs=alreadyViaRt?msgs.filter(x=>x.id!==tempId):msgs.map(x=>x.id===tempId?data:x);
-   paintChat();
-  }
- }else{(e.chat=e.chat||[]).push(m);msgs=e.chat;saveLocal();paintChat()}
-}
-

@@ -56,7 +56,7 @@ const LANGS = {
   tpl_btn:'Sjabloon', btn_save:'Opslaan', btn_create:'Maak tocht aan', del_event_btn:'Tocht verwijderen',
   notifs_title:'Meldingen', notifs_new:'nieuw', notifs_read_all:'Alles gelezen', notifs_clear:'Meldingen wissen',
   notifs_empty:'Nog geen meldingen.', notifs_empty_sub:'Zet jezelf op Gaat of Misschien bij een tocht om updates en chatberichten te ontvangen.',
-  my_profile:'Mijn Profiel', lang_lbl:'Taal / Language',
+  my_profile:'Mijn Profiel', lang_lbl:'Taal / Language', following_lbl:'Gevolgd', follow_btn:'Volgen', following_btn:'Volgend', unfollow_btn:'Ontvolgen', followed_toast:'Je volgt nu', unfollowed_toast:'Ontvolgd', new_plan_notif:'heeft een nieuwe tocht gepland:', following_empty:'Je volgt nog niemand. Tik op een deelnemer of organisator om iemand te volgen.',
   f_max_spots:'Max. deelnemers (optioneel)', f_max_ph:'Onbeperkt', spots_left:'plekken vrij', event_full:'Volzet (wachtlijst)', waitlist_lbl:'Wachtlijst', btn_waitlist:'Op wachtlijst', joined_waitlist:'Op wachtlijst gezet ⏳', promoted_toast:'Plek vrijgekomen! Je staat nu bij Gaan mee 🎉',
   offline_msg:'Offline modus — opgeslagen routes, kaartgegevens & lijsten blijven beschikbaar.'
  },
@@ -106,7 +106,7 @@ const LANGS = {
   tpl_btn:'Template', btn_save:'Save', btn_create:'Create event', del_event_btn:'Delete event',
   notifs_title:'Notifications', notifs_new:'new', notifs_read_all:'Mark all read', notifs_clear:'Clear notifications',
   notifs_empty:'No notifications yet.', notifs_empty_sub:'RSVP Going or Maybe on an event to get live chat and update alerts.',
-  my_profile:'My Profile', lang_lbl:'Language',
+  my_profile:'My Profile', lang_lbl:'Language', following_lbl:'Following', follow_btn:'Follow', following_btn:'Following', unfollow_btn:'Unfollow', followed_toast:'Now following', unfollowed_toast:'Unfollowed', new_plan_notif:'planned a new event:', following_empty:'You aren’t following anyone yet. Tap a participant or organizer to follow them.',
   f_max_spots:'Max participants (optional)', f_max_ph:'Unlimited', spots_left:'spots left', event_full:'Full (waitlist)', waitlist_lbl:'Waitlist', btn_waitlist:'Join waitlist', joined_waitlist:'Added to waitlist ⏳', promoted_toast:'Spot opened up! You are now Going 🎉',
   offline_msg:'Offline mode — cached routes, maps & lists remain available.'
  },
@@ -156,7 +156,7 @@ const LANGS = {
   tpl_btn:'Modèle', btn_save:'Enregistrer', btn_create:'Créer la sortie', del_event_btn:'Supprimer la sortie',
   notifs_title:'Notifications', notifs_new:'nouveau(x)', notifs_read_all:'Tout lu', notifs_clear:'Effacer',
   notifs_empty:'Aucune notification.', notifs_empty_sub:'Indiquez Je viens ou Peut-être pour recevoir les messages et mises à jour.',
-  my_profile:'Mon Profil', lang_lbl:'Langue',
+  my_profile:'Mon Profil', lang_lbl:'Langue', following_lbl:'Abonnements', follow_btn:'Suivre', following_btn:'Suivi', unfollow_btn:'Ne plus suivre', followed_toast:'Vous suivez maintenant', unfollowed_toast:'Abonnement retiré', new_plan_notif:'a planifié une nouvelle sortie :', following_empty:'Vous ne suivez personne. Touchez un participant ou organisateur pour le suivre.',
   f_max_spots:'Max. participants (optionnel)', f_max_ph:'Illimité', spots_left:'places libres', event_full:'Complet (liste d’attente)', waitlist_lbl:'Liste d’attente', btn_waitlist:'Liste d’attente', joined_waitlist:'Inscrit sur liste d’attente ⏳', promoted_toast:'Une place s’est libérée ! Vous participez 🎉',
   offline_msg:'Mode hors-ligne — parcours, cartes et listes enregistrés restent accessibles.'
  },
@@ -206,7 +206,7 @@ const LANGS = {
   tpl_btn:'Modello', btn_save:'Salva', btn_create:'Crea uscita', del_event_btn:'Elimina uscita',
   notifs_title:'Notifiche', notifs_new:'nuove', notifs_read_all:'Segna tutte lette', notifs_clear:'Cancella notifiche',
   notifs_empty:'Nessuna notifica.', notifs_empty_sub:'Seleziona Partecipo o Forse per ricevere avvisi su chat e modifiche.',
-  my_profile:'Il mio Profilo', lang_lbl:'Lingua',
+  my_profile:'Il mio Profilo', lang_lbl:'Lingua', following_lbl:'Seguiti', follow_btn:'Segui', following_btn:'Seguito', unfollow_btn:'Smetti di seguire', followed_toast:'Ora segui', unfollowed_toast:'Non segui più', new_plan_notif:'ha programmato una nuova uscita:', following_empty:'Non segui ancora nessuno. Tocca un partecipante o organizzatore per seguirlo.',
   f_max_spots:'Max partecipanti (opzionale)', f_max_ph:'Illimitato', spots_left:'posti liberi', event_full:'Completo (lista d’attesa)', waitlist_lbl:'Lista d’attesa', btn_waitlist:'Lista d’attesa', joined_waitlist:'Aggiunto alla lista d’attesa ⏳', promoted_toast:'Si è liberato un posto! Ora partecipi 🎉',
   offline_msg:'Modalità offline — percorsi, mappe e liste salvate restano disponibili.'
  }
@@ -262,4 +262,3 @@ const T={
  trip:{icon:'tent',emoji:'🏕️',bg:'from-violet-600 to-fuchsia-500'}
 };
 const sportLabel = k => L('sport_'+(T[k]?k:'wielrennen'));
-

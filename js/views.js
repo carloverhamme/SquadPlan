@@ -173,7 +173,7 @@ function viewEvent(){const e=S.ev,t=T[e.type]||T.wielrennen,past=e.date<today();
  const headerInner=`
   <div class="flex items-center justify-between gap-2"><div class="font-black tracking-tight text-lg flex items-center gap-1.5 shrink-0">${ic('mountain-snow','w-5 h-5')}SquadPlan</div><div class="flex items-center gap-1.5">${userPill(isPlain)}<button data-act="go" data-h="explore" class="text-xs font-bold ${topBtnCls} px-2.5 py-1.5 rounded-full flex items-center gap-1">${ic('arrow-left')}<span>${esc(L('back'))}</span></button></div></div>
   <span class="inline-flex items-center gap-1.5 mt-5 ${isPlain?'bg-orange-100 text-orange-800':'bg-white/25 backdrop-blur text-white'} px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wide">${ic(t.icon)}${esc(sportLabel(e.type))}</span><span class="ml-1.5 inline-flex mt-5 ${isPlain?'bg-slate-100 text-slate-700':'bg-black/20 text-white'} px-3 py-1 rounded-full text-xs font-bold">${e.vis==='private'?L('vis_private'):L('vis_public')}</span>
-  <h1 class="text-3xl font-black leading-tight mt-2">${esc(e.title)}</h1><div class="text-sm ${isPlain?'text-slate-500':'opacity-90'}">${esc(L('org_by'))} ${esc(e.ownerName||'—')}</div>
+  <h1 class="text-3xl font-black leading-tight mt-2">${esc(e.title)}</h1><div class="text-sm ${isPlain?'text-slate-500':'opacity-90'}">${esc(L('org_by'))} <button data-act="orgcard" data-uid="${esc(e.owner||'')}" data-name="${esc(e.ownerName||'')}" class="underline decoration-dotted underline-offset-2 font-bold hover:opacity-80">${esc(e.ownerName||'—')}</button></div>
   <div class="mt-3 space-y-1.5 text-sm font-semibold">
    <div class="flex gap-2 items-center capitalize">${ic('calendar')}${fmtDate(e.date)}</div>
    <div class="flex gap-2 items-center">${ic('clock')}${esc(e.time)}</div>
@@ -271,4 +271,3 @@ function readForm(){
  }
  const ow=$('#f-owner');if(ow&&ow.value.trim()){S.me=ow.value.trim();localStorage.setItem('sp_me',S.me)}
 }
-

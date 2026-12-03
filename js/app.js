@@ -21,6 +21,22 @@ document.addEventListener('click',async ev=>{const b=ev.target.closest('[data-ac
   openMemberCard(r.name,av,bio,sp,st);
   return;
  }
+ if(a==='orgcard'){
+  const nm=(b.dataset.name||'').trim();
+  const oUid=(b.dataset.uid||'').trim();
+  if(!nm)return;
+  const isMe=(oUid&&oUid===currentActorId())||nm.toLowerCase()===currentActorName().toLowerCase();
+  openMemberCard(nm,isMe?getUserAvatar():'',isMe?getUserBio():'',isMe?getUserFavSport():'',L('tag_org'),oUid);
+  return;
+ }
+ if(a==='togglefollow'){
+  toggleFollowPerson(b.dataset.uid,b.dataset.name,b.dataset.avatar,b.dataset.bio,b.dataset.sport);
+  closeModal();render();return;
+ }
+ if(a==='unfollow'){
+  toggleFollowPerson(b.dataset.uid,b.dataset.name);
+  openNotifsModal();return;
+ }
  if(a==='zoomclimb'){
   const g=(draft&&draft.gpx)?draft.gpx:(e&&e.gpx);
   const c=g&&g.climbs&&g.climbs[+b.dataset.idx];
@@ -204,7 +220,7 @@ document.addEventListener('click',async ev=>{const b=ev.target.closest('[data-ac
   const bPhoto=bStyle==='photo'?(draft.bannerPhoto||''):'';
   const base={type:draft.type,title:draft.title.trim(),date:draft.date||today(),time:draft.time,loc:draft.loc||'—',desc:draft.desc,gpx:draft.gpx,vis:draft.vis,bannerStyle:bStyle,bannerPhoto:bPhoto,maxSpots:maxSpotsVal,carpool:draft.carpool,gearOn:draft.gearOn,lat,lon};
   let n;if(draft.editId){n=EV.find(x=>x.id===draft.editId);if(!n||!mine(n))return;Object.assign(n,base);normalizeWaitlist(n)}else{n={...base,id:uid(),owner:currentActorId(),ownerName:currentActorName()||'—',rsvp:[],cars:[],gear:draft.gearOn?draft.gear.split('\n').map(s=>s.trim()).filter(Boolean).map(text=>({id:uid(),text,by:'',byUid:''})):[]};EV.push(n)}
-  S.ev=n;draft=null;await saveEvent(n);location.hash='event-'+n.id;toast('✅');return}
+  S.ev=n;draft=null;await saveEvent(n);checkFollowedCreatorEvent(n);location.hash='event-'+n.id;toast('✅');return}
  if(a==='share'){share();return}
  if(a==='gpxshare'){shareGPX();return}
  if(a==='gpxdl'){dlGPX();return}

@@ -53,6 +53,51 @@ function normalizeWaitlist(e){
 
 
 /* ---------- State & Supabase Backend ---------- */
+
+/* ---------- Volgen van personen & meldingen bij nieuwe plannen ---------- */
+let FOLLOWING=[];
+const followKey=()=>'sp_following_'+(currentActorId()||'local');
+function loadFollowing(){try{FOLLOWING=JSON.parse(localStorage.getItem(followKey()))||[]}catch(x){FOLLOWING=[]}}
+function saveFollowing(){try{localStorage.setItem(followKey(),JSON.stringify(FOLLOWING.slice(0,100)))}catch(x){}}
+
+function isFollowingPerson(uid,name){
+ loadFollowing();
+ const u=(uid||'').trim();
+ const n=(name||'').trim().toLowerCase();
+ return FOLLOWING.some(f=>(u&&f.uid&&f.uid===u)||(n&&f.name.toLowerCase()===n));
+}
+
+function toggleFollowPerson(uid,name,avatar='',bio='',favSport=''){
+ loadFollowing();
+ const u=(uid||'').trim();
+ const cleanName=(name||'').trim();
+ const n=cleanName.toLowerCase();
+ if(!u&&!n)return false;
+ const idx=FOLLOWING.findIndex(f=>(u&&f.uid&&f.uid===u)||(n&&f.name.toLowerCase()===n));
+ if(idx>=0){
+  FOLLOWING.splice(idx,1);
+  saveFollowing();
+  toast(L('unfollowed_toast')+' '+cleanName);
+  return false;
+ }
+ FOLLOWING.unshift({uid:u,name:cleanName,avatar:avatar||'',bio:bio||'',favSport:favSport||'',t:Date.now()});
+ saveFollowing();
+ toast(L('followed_toast')+' '+cleanName+' ✨');
+ return true;
+}
+
+const notifiedNewEventIds=new Set();
+function checkFollowedCreatorEvent(evObj){
+ if(!evObj||mine(evObj))return;
+ if(evObj.vis==='private')return;
+ if(notifiedNewEventIds.has(evObj.id))return;
+ if(isFollowingPerson(evObj.owner,evObj.ownerName)){
+  notifiedNewEventIds.add(evObj.id);
+  const who=evObj.ownerName||'Iemand die je volgt';
+  addNotif(evObj.id,evObj.title,'plan',`${who} ${L('new_plan_notif')} "${evObj.title}" (${fmtShort(evObj.date)})`);
+ }
+}
+
 let S={me:'',ev:null},EV=[],sb=null,user=null,guestId='',draft=null,maps=[],activeMap=null,hoverMarker=null,climbHighlight=null,geo=null,sortBy='date',filterSport='all',searchQ='',filterGpx=false,filterCarpool=false,msgs=[],rtChannel=null,wxData=null;
 const clean=o=>JSON.parse(JSON.stringify(o));
 const today=()=>new Date().toISOString().slice(0,10);
@@ -91,7 +136,8 @@ async function initSupabase(){
   sb.auth.onAuthStateChange((_ev,sess)=>{
    user=sess?.user||null;
    if(user&&currentActorName()){S.me=currentActorName();localStorage.setItem('sp_me',S.me)}
-   loadNotifs();
+   loadFollowing();
+ loadNotifs();
    render();
   });
   startGlobalRealtime();
@@ -104,8 +150,12 @@ async function loadEvents(){
   try{
    const {data,error}=await sb.from('events').select('*').order('date',{ascending:true});
    if(!error&&data){
+    const prevIds=new Set(EV.map(x=>x.id));
     EV=data.map(row=>({...row.data,id:row.id,owner:row.owner,ownerName:row.owner_name,vis:row.vis,date:row.date}));
     saveLocal();
+    if(prevIds.size>0){
+     EV.forEach(item=>{if(!prevIds.has(item.id))checkFollowedCreatorEvent(item);});
+    }
     return;
    }
   }catch(x){}
@@ -157,6 +207,13 @@ function startGlobalRealtime(){
  if(globalRtChannel){sb?.removeChannel(globalRtChannel);globalRtChannel=null}
  if(!sb)return;
  globalRtChannel=sb.channel('global-squadplan-notifs')
+  .on('postgres_changes',{event:'INSERT',schema:'public',table:'events'},payload=>{
+   if(!payload.new||!payload.new.data)return;
+   const created={...payload.new.data,id:payload.new.id,owner:payload.new.owner,ownerName:payload.new.owner_name,vis:payload.new.vis,date:payload.new.date};
+   if(!EV.some(x=>x.id===created.id)){EV.push(created);saveLocal();}
+   checkFollowedCreatorEvent(created);
+   if(!['event-','nieuw'].some(p=>location.hash.slice(1).startsWith(p)))render();
+  })
   .on('postgres_changes',{event:'UPDATE',schema:'public',table:'events'},payload=>{
    if(!payload.new||!payload.new.data)return;
    const updated={...payload.new.data,id:payload.new.id,owner:payload.new.owner,ownerName:payload.new.owner_name,vis:payload.new.vis,date:payload.new.date};
@@ -281,4 +338,3 @@ async function resolveUserLocation(){
  toast('📍 unavailable');
  return false;
 }
-
