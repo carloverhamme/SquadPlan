@@ -13,12 +13,13 @@ document.addEventListener('click',async ev=>{const b=ev.target.closest('[data-ac
   if(!e)return;
   const r=(e.rsvp||[]).find(x=>x.name.toLowerCase()===b.dataset.name.toLowerCase());
   if(!r)return;
-  const isMe=r.uid===currentActorId()||r.name.toLowerCase()===currentActorName().toLowerCase();
-  const av=r.avatar||(isMe?getUserAvatar():'');
-  const bio=r.bio||(isMe?getUserBio():'');
-  const sp=r.favSport||(isMe?getUserFavSport():'');
+  const isMe=(r.uid&&r.uid===currentActorId())||r.name.toLowerCase()===currentActorName().toLowerCase();
+  const pub=getPublicProfile(r.uid,r.name);
+  const av=r.avatar||(isMe?getUserAvatar():pub.avatar)||'';
+  const bio=r.bio||(isMe?getUserBio():pub.bio)||'';
+  const sp=r.favSport||(isMe?getUserFavSport():pub.favSport)||'';
   const st=({ja:L('tag_yes'),misschien:L('tag_maybe'),nee:L('tag_no'),wachtlijst:'⏳ '+L('waitlist_lbl')})[r.s]||'';
-  openMemberCard(r.name,av,bio,sp,st);
+  openMemberCard(r.name,av,bio,sp,st,r.uid||pub.uid||'');
   return;
  }
  if(a==='orgcard'){
@@ -26,7 +27,15 @@ document.addEventListener('click',async ev=>{const b=ev.target.closest('[data-ac
   const oUid=(b.dataset.uid||'').trim();
   if(!nm)return;
   const isMe=(oUid&&oUid===currentActorId())||nm.toLowerCase()===currentActorName().toLowerCase();
-  openMemberCard(nm,isMe?getUserAvatar():'',isMe?getUserBio():'',isMe?getUserFavSport():'',L('tag_org'),oUid);
+  const pub=getPublicProfile(oUid,nm);
+  openMemberCard(
+   nm,
+   isMe?(getUserAvatar()||pub.avatar):(e?.ownerAvatar||pub.avatar||''),
+   isMe?(getUserBio()||pub.bio):(e?.ownerBio||pub.bio||''),
+   isMe?(getUserFavSport()||pub.favSport):(e?.ownerFavSport||pub.favSport||''),
+   L('tag_org'),
+   oUid||pub.uid||''
+  );
   return;
  }
  if(a==='togglefollow'){
@@ -131,11 +140,21 @@ document.addEventListener('click',async ev=>{const b=ev.target.closest('[data-ac
   S.me=newName;localStorage.setItem('sp_me',newName);
   try{localStorage.setItem('sp_bio_'+user.id,newBio);localStorage.setItem('sp_sport_'+user.id,newSport);}catch(x){}
   const curAv=getUserAvatar();
+  loadFollowing();
+  syncPublicProfileCache({uid:user.id,name:newName,avatar:curAv,bio:newBio,favSport:newSport,followersCount:FOLLOWERS.length,followingCount:FOLLOWING.length});
   for(const evItem of EV){
    let changed=false;
-   if(evItem.owner===user.id&&evItem.ownerName!==newName){evItem.ownerName=newName;changed=true;}
+   if(evItem.owner===user.id){
+    evItem.ownerName=newName;evItem.ownerAvatar=curAv;evItem.ownerBio=newBio;evItem.ownerFavSport=newSport;
+    evItem.ownerFollowers=FOLLOWERS.length;evItem.ownerFollowing=FOLLOWING.length;
+    changed=true;
+   }
    (evItem.rsvp||[]).forEach(r=>{
-    if(r.uid===user.id){r.name=newName;r.bio=newBio;r.favSport=newSport;r.avatar=curAv;changed=true;}
+    if(r.uid===user.id){
+     r.name=newName;r.bio=newBio;r.favSport=newSport;r.avatar=curAv;
+     r.followersCount=FOLLOWERS.length;r.followingCount=FOLLOWING.length;
+     changed=true;
+    }
    });
    if(changed)await saveEvent(evItem);
   }

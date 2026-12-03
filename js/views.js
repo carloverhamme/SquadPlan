@@ -248,6 +248,7 @@ function viewNew(){const d=draft;
 async function render(){
  maps.forEach(m=>{try{m.remove()}catch(e){}});maps=[];activeMap=null;hoverMarker=null;climbHighlight=null;
  const h=location.hash.slice(1)||'explore',nw=h==='nieuw',ev=h.startsWith('event-');
+ if(h==='foryou'&&sb&&navigator.onLine){await loadEvents();}
  if(nw&&!draft)draft={type:'wielrennen',title:'',date:'',time:'09:00',loc:'',desc:'',gpx:null,vis:'public',bannerStyle:'sport',bannerPhoto:'',maxSpots:'',carpool:true,gearOn:true,gear:getGearTemplate('wielrennen'),gearCustom:false};
  if(ev){
   const targetId=h.slice(6);
@@ -276,4 +277,3 @@ function readForm(){
  }
  const ow=$('#f-owner');if(ow&&ow.value.trim()){S.me=ow.value.trim();localStorage.setItem('sp_me',S.me)}
 }
-
