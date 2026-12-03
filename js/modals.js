@@ -363,7 +363,7 @@ const chatHtml=()=>msgs.length?msgs.map(m=>{
  const pub=getPublicProfile(m.uid,m.name);
  const av=isMe?(getUserAvatar()||pub.avatar):(pub.avatar||'');
  const linkCls=isMe?'text-white':'text-orange-700';
- const trigger=`<button type="button" data-act="chatprofile" data-uid="${esc(m.uid||pub.uid||'')}" data-name="${esc(m.name||'')}" class="inline-flex items-center gap-1.5 text-left hover:opacity-85 active:scale-95 transition cursor-pointer">${avatarBadge(m.name,av,'w-5 h-5 text-[9px]')}<span class="text-[11px] font-bold underline decoration-dotted underline-offset-2">${esc(m.name)}</span></button>`;
+ const trigger=`<button type="button" data-act="chatprofile" data-uid="${esc(m.uid||pub.uid||'')}" data-name="${esc(m.name||'')}" class="inline-flex items-center gap-1.5 text-left hover:opacity-85 active:scale-95 transition cursor-pointer"><span class="text-[11px] font-bold underline decoration-dotted underline-offset-2">${esc(m.name)}</span></button>`;
  return`<div class="flex items-end gap-1.5 ${isMe?'justify-end flex-row-reverse':''}">
   <button type="button" data-act="chatprofile" data-uid="${esc(m.uid||pub.uid||'')}" data-name="${esc(m.name||'')}" class="shrink-0 mb-0.5 hover:opacity-90 active:scale-95 transition cursor-pointer" title="${esc(m.name)}">${avatarBadge(m.name,av,'w-7 h-7 text-[10px]')}</button>
   <div class="max-w-[80%] rounded-2xl px-3 py-1.5 text-sm ${isMe?'bg-orange-500 text-white':'bg-slate-100'} ${linkCls}">
