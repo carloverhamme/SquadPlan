@@ -278,6 +278,9 @@ function viewProfilePage(hashStr){
   if(!isSelf&&item.vis==='private')return false;
   return true;
  }).sort((a,b)=>(a.date||'').localeCompare(b.date||''));
+ const userPastEvents=userEvents.filter(item=>item.date<today()).sort((a,b)=>(b.date||'').localeCompare(a.date||''));
+ const userFutureEvents=userEvents.filter(item=>item.date>=today()).sort((a,b)=>(a.date||'').localeCompare(b.date||''));
+ console.log('Length of userEvents:', userEvents.length, 'userPastEvents:', userPastEvents.length, 'userFutureEvents:', userFutureEvents.length);
 
  const totalEvents=userEvents.length;
  const totalKm=Math.round(userEvents.reduce((acc,item)=>acc+(item.gpx&&isFinite(item.gpx.dist)?+item.gpx.dist:0),0));
@@ -319,8 +322,12 @@ function viewProfilePage(hashStr){
  </section>
 
  <section class="mt-4">
-  <h2 class="font-extrabold text-base text-slate-800 px-1 flex items-center gap-1.5">${ic('calendar','w-4 h-4 text-orange-500')}<span>${esc(L('profile_events'))} (${userEvents.length})</span></h2>
-  ${userEvents.length?userEvents.map(evCard).join(''):`<div class="bg-white rounded-2xl shadow-sm p-6 mt-2 text-center text-xs text-slate-400">${esc(L('profile_no_events'))}</div>`}
+  <h2 class="font-extrabold text-base text-slate-800 px-1 flex items-center gap-1.5">${ic('calendar','w-4 h-4 text-orange-500')}<span>${esc(L('profile_events'))} (${userFutureEvents.length})</span></h2>
+  ${userFutureEvents.length?userFutureEvents.map(evCard).join(''):`<div class="bg-white rounded-2xl shadow-sm p-6 mt-2 text-center text-xs text-slate-400">${esc(L('profile_no_events'))}</div>`}
+ </section>
+ <section class="mt-4">
+  <h2 class="font-extrabold text-base text-slate-800 px-1 flex items-center gap-1.5">${ic('clock','w-4 h-4 text-slate-500')}<span>${esc(L('profile_past_events'))} (${userPastEvents.length})</span></h2>
+  ${userPastEvents.length?userPastEvents.map(evCard).join(''):`<div class="bg-white rounded-2xl shadow-sm p-6 mt-2 text-center text-xs text-slate-400">${esc(L('profile_no_past_events'))}</div>`}
  </section>`;
 }
 
