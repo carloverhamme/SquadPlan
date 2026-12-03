@@ -49,6 +49,13 @@ document.addEventListener('click',async ev=>{const b=ev.target.closest('[data-ac
   openMemberCard(nm,av,bio,sp,stLabel,oUid);
   render();return;
  }
+ if(a==='openfullprofile'){
+  const nm=(b.dataset.name||b.dataset.uid||'').trim();
+  if(!nm)return;
+  closeModal();
+  location.hash='profile-'+encodeURIComponent(nm);
+  return;
+ }
  if(a==='unfollow'){
   toggleFollowPerson(b.dataset.uid,b.dataset.name);
   openNotifsModal();return;
@@ -61,6 +68,25 @@ document.addEventListener('click',async ev=>{const b=ev.target.closest('[data-ac
   if(!nm)return;
   const pub=getPublicProfile(pUid,nm);
   openMemberCard(nm,pub.avatar||'',pub.bio||'',pub.favSport||'',pub.favSport?sportLabel(pub.favSport):'',pUid||pub.uid||'');
+  return;
+ }
+ if(a==='chatprofile'){
+  const nm=(b.dataset.name||'').trim();
+  const cUid=(b.dataset.uid||'').trim();
+  if(!nm)return;
+  const isMe=(cUid&&cUid===currentActorId())||nm.toLowerCase()===currentActorName().toLowerCase();
+  const pub=getPublicProfile(cUid,nm);
+  const rsvpMatch=e?(e.rsvp||[]).find(r=>(cUid&&r.uid===cUid)||r.name.toLowerCase()===nm.toLowerCase()):null;
+  const isOrg=e&&((cUid&&e.owner===cUid)||(!cUid&&(e.ownerName||'').toLowerCase()===nm.toLowerCase()));
+  const stLabel=isOrg?L('tag_org'):(rsvpMatch?({ja:L('tag_yes'),misschien:L('tag_maybe'),nee:L('tag_no'),wachtlijst:'⏳ '+L('waitlist_lbl')})[rsvpMatch.s]||'':'');
+  openMemberCard(
+   nm,
+   isMe?(getUserAvatar()||pub.avatar):(rsvpMatch?.avatar||pub.avatar||''),
+   isMe?(getUserBio()||pub.bio):(rsvpMatch?.bio||pub.bio||''),
+   isMe?(getUserFavSport()||pub.favSport):(rsvpMatch?.favSport||pub.favSport||''),
+   stLabel,
+   cUid||pub.uid||''
+  );
   return;
  }
  if(a==='unfollow_from_list'){

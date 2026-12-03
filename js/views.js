@@ -251,6 +251,80 @@ function viewNew(){const d=draft;
  ${d.editId?`<button data-act="deleteev" class="w-full mt-2.5 border-2 border-rose-200 bg-rose-50 text-rose-600 font-bold py-3 rounded-2xl flex items-center justify-center gap-1.5">${ic('trash-2','w-4 h-4')}${esc(L('del_event_btn'))}</button>`:''}
  </div>`}
 
+
+function viewProfilePage(hashStr){
+ loadFollowing();
+ const rawParam=decodeURIComponent(hashStr.slice('profile-'.length)||'').trim();
+ // Zoek of rawParam overeenkomt met een uid of naam in EV, FOLLOWING of huidige gebruiker
+ let targetUid='';
+ let targetName=rawParam;
+ const byUidEv=EV.find(item=>item.owner===rawParam);
+ if(byUidEv){targetUid=byUidEv.owner;targetName=byUidEv.ownerName||rawParam;}
+ else{
+  const byNameEv=EV.find(item=>(item.ownerName||'').trim().toLowerCase()===rawParam.toLowerCase());
+  if(byNameEv){targetUid=byNameEv.owner||'';targetName=byNameEv.ownerName||rawParam;}
+ }
+ const isSelf=(targetUid&&targetUid===currentActorId())||(!targetUid&&targetName.toLowerCase()===currentActorName().toLowerCase());
+ const pub=getPublicProfile(targetUid,targetName);
+ const displayName=isSelf?(currentActorName()||targetName||'Profiel'):(pub.name||targetName||'Profiel');
+ const av=isSelf?(getUserAvatar()||pub.avatar):(pub.avatar||'');
+ const bio=isSelf?(getUserBio()||pub.bio):(pub.bio||'');
+ const favSport=isSelf?(getUserFavSport()||pub.favSport):(pub.favSport||'');
+ const counts=getSocialCounts(targetUid||pub.uid,displayName);
+ const following=isFollowingPerson(targetUid||pub.uid,displayName);
+
+ const userEvents=EV.filter(item=>{
+  const matchOwner=(targetUid&&item.owner===targetUid)||(!targetUid&&displayName&&(item.ownerName||'').trim().toLowerCase()===displayName.toLowerCase());
+  if(!matchOwner)return false;
+  if(!isSelf&&item.vis==='private')return false;
+  return true;
+ }).sort((a,b)=>(a.date||'').localeCompare(b.date||''));
+
+ const totalEvents=userEvents.length;
+ const totalKm=Math.round(userEvents.reduce((acc,item)=>acc+(item.gpx&&isFinite(item.gpx.dist)?+item.gpx.dist:0),0));
+ const totalGain=Math.round(userEvents.reduce((acc,item)=>acc+(item.gpx&&isFinite(item.gpx.gain)?+item.gpx.gain:0),0));
+
+ return`<header class="-mx-3 bg-gradient-to-br from-emerald-700 to-lime-500 text-white px-4 pt-5 pb-8 rounded-b-3xl shadow-md">
+  <div class="flex items-center justify-between gap-2">
+   <div class="font-black text-lg flex items-center gap-1.5 shrink-0">${ic('mountain-snow','w-5 h-5')}SquadPlan</div>
+   <div class="flex items-center gap-1.5">
+    ${langBtn()}
+    <button data-act="back" class="text-xs font-bold bg-white/20 hover:bg-white/30 px-2.5 py-1.5 rounded-full flex items-center gap-1">${ic('arrow-left')}<span>${esc(L('back'))}</span></button>
+   </div>
+  </div>
+  <div class="flex flex-col items-center text-center mt-4">
+   ${av
+     ?`<img src="${esc(av)}" alt="${esc(displayName)}" class="w-20 h-20 rounded-full object-cover border-4 border-white/50 shadow-md">`
+     :`<div class="w-20 h-20 rounded-full bg-slate-900 text-white font-black text-2xl flex items-center justify-center border-4 border-white/40 shadow-md">${esc(getInitials(displayName))}</div>`
+   }
+   <h1 class="text-2xl font-black mt-3">${esc(displayName)}</h1>
+   ${favSport&&T[favSport]?`<span class="mt-1.5 inline-flex items-center gap-1.5 text-xs font-bold px-3 py-1 rounded-full bg-white/20 backdrop-blur">${T[favSport].emoji} ${esc(sportLabel(favSport))}</span>`:''}
+   ${bio?`<p class="text-xs text-white/90 mt-2 max-w-md leading-relaxed">${esc(bio)}</p>`:''}
+   ${!isSelf?`
+    <button data-act="togglefollow" data-uid="${esc(targetUid||pub.uid||'')}" data-name="${esc(displayName)}" data-avatar="${esc(av||'')}" data-bio="${esc(bio||'')}" data-sport="${esc(favSport||'')}" class="mt-3.5 px-4 py-2 rounded-full text-xs font-extrabold flex items-center gap-1.5 transition ${following?'bg-slate-900 text-white hover:bg-rose-600':'bg-white text-emerald-900 hover:bg-white/90 shadow-xs'}">
+     ${ic(following?'user-check':'user-plus','w-3.5 h-3.5')}
+     <span>${esc(following?L('following_btn'):L('follow_btn'))}</span>
+    </button>
+   `:''}
+  </div>
+ </header>
+
+ <section class="bg-white rounded-2xl shadow-sm border border-emerald-900/5 p-4 mt-3">
+  <div class="grid grid-cols-2 sm:grid-cols-5 gap-2 text-center">
+   <div class="bg-slate-50 rounded-xl p-2.5 border border-slate-200/70"><div class="font-black text-base text-slate-900">${totalEvents}</div><div class="text-[10px] text-slate-500 font-semibold">${esc(L('profile_stats_events'))}</div></div>
+   <div class="bg-orange-50 rounded-xl p-2.5 border border-orange-100"><div class="font-black text-base text-orange-600">${totalKm} km</div><div class="text-[10px] text-slate-500 font-semibold">${esc(L('profile_stats_km'))}</div></div>
+   <div class="bg-amber-50 rounded-xl p-2.5 border border-amber-100"><div class="font-black text-base text-amber-700">+${totalGain} m</div><div class="text-[10px] text-slate-500 font-semibold">${esc(L('profile_stats_gain'))}</div></div>
+   <div class="bg-emerald-50 rounded-xl p-2.5 border border-emerald-100"><div class="font-black text-base text-emerald-700">${counts.followers}</div><div class="text-[10px] text-slate-500 font-semibold">${esc(L('followers_lbl'))}</div></div>
+   <div class="bg-slate-50 rounded-xl p-2.5 border border-slate-200/70 col-span-2 sm:col-span-1"><div class="font-black text-base text-slate-900">${counts.following}</div><div class="text-[10px] text-slate-500 font-semibold">${esc(L('following_count_lbl'))}</div></div>
+  </div>
+ </section>
+
+ <section class="mt-4">
+  <h2 class="font-extrabold text-base text-slate-800 px-1 flex items-center gap-1.5">${ic('calendar','w-4 h-4 text-orange-500')}<span>${esc(L('profile_events'))} (${userEvents.length})</span></h2>
+  ${userEvents.length?userEvents.map(evCard).join(''):`<div class="bg-white rounded-2xl shadow-sm p-6 mt-2 text-center text-xs text-slate-400">${esc(L('profile_no_events'))}</div>`}
+ </section>`;
+}
+
 async function render(){
  maps.forEach(m=>{try{m.remove()}catch(e){}});maps=[];activeMap=null;hoverMarker=null;climbHighlight=null;
  const h=location.hash.slice(1)||'explore',nw=h==='nieuw',ev=h.startsWith('event-');
@@ -266,7 +340,8 @@ async function render(){
   if(S.ev){wxData=await fetchWeather(S.ev);subscribeRealtime(S.ev.id)}
  }else if(rtChannel){sb?.removeChannel(rtChannel);rtChannel=null}
  if(S.ev&&S.ev.gpx)S.ev.gpx=fixG(S.ev.gpx);
- $('#app').innerHTML=(nw?viewNew():ev?(S.ev?viewEvent():'<p class="text-center text-slate-500 py-20">Not found</p>'):viewList(h))+tabbar(ev?'':h);
+ const isProf=h.startsWith('profile-');
+ $('#app').innerHTML=(nw?viewNew():ev?(S.ev?viewEvent():'<p class="text-center text-slate-500 py-20">Not found</p>'):isProf?viewProfilePage(h):viewList(h))+tabbar((ev||isProf)?'':h);
  lucide.createIcons();$('#app').classList.toggle('ro',!!(ev&&S.ev&&S.ev.date<today()));
  const g=nw?draft.gpx:(ev&&S.ev?S.ev.gpx:null);
  if(g){drawMap('map',g);bindElevProfile(g);}
@@ -283,4 +358,3 @@ function readForm(){
  }
  const ow=$('#f-owner');if(ow&&ow.value.trim()){S.me=ow.value.trim();localStorage.setItem('sp_me',S.me)}
 }
-
