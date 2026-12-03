@@ -1,8 +1,8 @@
 /* ==========================================================================
    SUPABASE CONFIGURATIE (Vul hier optioneel je vaste URL & Key in)
    ========================================================================== */
-const DEFAULT_SB_URL = 'YOUR_SUPABASE_URL';
-const DEFAULT_SB_KEY = 'YOUR_SUPABASE_ANON_KEY';
+const DEFAULT_SB_URL = 'https://bdqrjhebyqevdyhncepw.supabase.co';
+const DEFAULT_SB_KEY = 'sb_publishable_2KILhj79jrbSVbusAjnCSw_SMvxRvhA';
 
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
