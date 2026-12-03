@@ -259,7 +259,7 @@ document.addEventListener('click',async ev=>{const b=ev.target.closest('[data-ac
   const maxSpotsVal=Math.max(0,parseInt(draft.maxSpots,10)||0)||null;
   const bStyle=draft.bannerStyle||'sport';
   const bPhoto=bStyle==='photo'?(draft.bannerPhoto||''):'';
-  const base={type:draft.type,title:draft.title.trim(),date:draft.date||today(),time:draft.time,loc:draft.loc||'—',desc:draft.desc,gpx:draft.gpx,vis:draft.vis,bannerStyle:bStyle,bannerPhoto:bPhoto,maxSpots:maxSpotsVal,carpool:draft.carpool,gearOn:draft.gearOn,lat,lon};
+  const base={type:draft.type,title:draft.title.trim().slice(0,120),date:draft.date||today(),time:String(draft.time||'09:00').slice(0,10),loc:String(draft.loc||'—').trim().slice(0,160)||'—',desc:String(draft.desc||'').slice(0,4000),gpx:draft.gpx,vis:draft.vis==='private'?'private':'public',bannerStyle:bStyle,bannerPhoto:bPhoto,maxSpots:maxSpotsVal,carpool:draft.carpool,gearOn:draft.gearOn,lat,lon};
   let n;if(draft.editId){n=EV.find(x=>x.id===draft.editId);if(!n||!mine(n))return;Object.assign(n,base);normalizeWaitlist(n)}else{n={...base,id:uid(),owner:currentActorId(),ownerName:currentActorName()||'—',rsvp:[],cars:[],gear:draft.gearOn?draft.gear.split('\n').map(s=>s.trim()).filter(Boolean).map(text=>({id:uid(),text,by:'',byUid:''})):[]};EV.push(n)}
   S.ev=n;draft=null;await saveEvent(n);checkFollowedCreatorEvent(n);location.hash='event-'+n.id;toast('✅');return}
  if(a==='share'){share();return}

@@ -116,14 +116,23 @@ function isFollowingPerson(uid,name){
  loadFollowing();
  const u=(uid||'').trim();
  const n=(name||'').trim().toLowerCase();
- return FOLLOWING.some(f=>(u&&f.uid&&f.uid===u)||(n&&f.name.toLowerCase()===n));
+ if(!u&&!n)return false;
+ return FOLLOWING.some(f=>{
+  const fu=(f.uid||'').trim();
+  const fn=(f.name||'').trim().toLowerCase();
+  return(u&&fu&&fu===u)||(n&&fn&&fn===n);
+ });
 }
 
 function toggleFollowPerson(uid,name,avatar='',bio='',favSport=''){
  loadFollowing();
- const u=(uid||'').trim();
+ let u=(uid||'').trim();
  const cleanName=(name||'').trim();
  const n=cleanName.toLowerCase();
+ if(!u&&n){
+  const matchEv=EV.find(evItem=>(evItem.ownerName||'').trim().toLowerCase()===n);
+  if(matchEv&&matchEv.owner)u=String(matchEv.owner).trim();
+ }
  if(!u&&!n)return false;
  const idx=FOLLOWING.findIndex(f=>(u&&f.uid&&f.uid===u)||(n&&f.name.toLowerCase()===n));
  if(idx>=0){
@@ -519,3 +528,4 @@ async function resolveUserLocation(){
  toast('📍 unavailable');
  return false;
 }
+

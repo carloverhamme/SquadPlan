@@ -29,7 +29,13 @@ function viewList(h){const td=today();let Lst,ti,sub,emp;
  if(h==='aankomend'){Lst=EV.filter(e=>e.date>=td&&(mine(e)||(inv(e)&&inv(e).s!=='nee'))).sort((a,b)=>a.date.localeCompare(b.date));ti=L('nav_upcoming');sub=L('sub_upcoming');emp=L('empty_upcoming')}
  else if(h==='geschiedenis'){Lst=EV.filter(e=>e.date<td&&(mine(e)||inv(e))).sort((a,b)=>b.date.localeCompare(a.date));ti=L('nav_history');sub=L('sub_history');emp=L('empty_history')}
  else if(h==='foryou'){
-  Lst=EV.filter(e=>e.date>=td&&e.vis!=='private'&&e.type==='hiken'&&isFollowingPerson(e.owner,e.ownerName)).sort((a,b)=>a.date.localeCompare(b.date));
+  Lst=EV.filter(e=>{
+   const isFuture=(e.date||'')>=td;
+   const isPub=e.vis!=='private';
+   const isHike=String(e.type||'').toLowerCase()==='hiken';
+   const followed=isFollowingPerson(e.owner,e.ownerName);
+   return isFuture&&isPub&&isHike&&followed;
+  }).sort((a,b)=>a.date.localeCompare(b.date));
   ti=L('for_you_tab');sub=L('for_you_sub');emp=L('for_you_empty');
  }
  else{
@@ -191,7 +197,7 @@ function viewEvent(){const e=S.ev,t=T[e.type]||T.wielrennen,past=e.date<today();
  return`${hdrHtml}
   ${offlineBanner()}
   ${wxBox}
-  ${e.desc?card(L('sec_info'),'info',`<p class="text-sm leading-relaxed text-slate-700 whitespace-pre-line">${esc(e.desc)}</p>`):''}
+  ${e.desc?card(L('sec_info'),'info',`<p class="text-sm leading-relaxed text-slate-700 whitespace-pre-line text-orange-950">${linkifySafe(e.desc)}</p>`):''}
   ${e.gpx?card(L('sec_route'),'map',`<div id="map" class="h-64 rounded-xl overflow-hidden mb-3 z-0 relative"></div>${statBox(e.gpx)}<div class="mt-3">${elevSvg(e.gpx)}</div>${climbsHtml(e.gpx,e.type)}<div class="grid grid-cols-2 gap-2 mt-3"><button data-act="gpxshare" class="bg-slate-900 text-white font-bold text-sm py-3 rounded-xl flex items-center justify-center gap-1.5 active:scale-95">${ic('send')}${esc(L('share_nav'))}</button><button data-act="gpxdl" class="border-2 border-slate-200 font-bold text-sm py-3 rounded-xl flex items-center justify-center gap-1.5 active:scale-95">${ic('download')}${esc(L('dl_gpx'))}</button></div>`):''}
   ${card(L('sec_who'),'users',`${maxSpots>0?`<div class="mb-2.5 px-3 py-2 rounded-xl text-xs font-bold flex items-center justify-between ${isFull?'bg-rose-50 text-rose-700 border border-rose-200':'bg-emerald-50 text-emerald-800 border border-emerald-200'}"><span>${isFull?'🔒 '+esc(L('event_full')):'🎟️ '+spotsLeft+' '+esc(L('spots_left'))}</span><span>${goingCnt} / ${maxSpots}</span></div>`:''}${past?'':`${user?`<div class="text-sm text-slate-500 mb-2">${esc(L('logged_in_as'))} <b class="text-slate-800">${esc(currentActorName())}</b></div>`:`<input id="me" value="${esc(S.me)}" placeholder="${esc(L('name_ph'))}" autocomplete="off" class="w-full border-2 border-slate-200 focus:border-orange-400 outline-none rounded-xl px-3 py-2.5 mb-2">`}
    <div class="flex gap-2">${(!amGoing&&(isFull||amWait))?btn('ja',L('btn_waitlist'),'bg-violet-600','clock',amWait):btn('ja',L('btn_yes'),'bg-emerald-600','check')}${btn('misschien',L('btn_maybe'),'bg-amber-500','help-circle')}${btn('nee',L('btn_no'),'bg-rose-500','x')}</div>`}
@@ -277,3 +283,4 @@ function readForm(){
  }
  const ow=$('#f-owner');if(ow&&ow.value.trim()){S.me=ow.value.trim();localStorage.setItem('sp_me',S.me)}
 }
+

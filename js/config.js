@@ -5,6 +5,41 @@ const DEFAULT_SB_URL = 'https://bdqrjhebyqevdyhncepw.supabase.co';
 const DEFAULT_SB_KEY = 'sb_publishable_2KILhj79jrbSVbusAjnCSw_SMvxRvhA';
 
 const $=s=>document.querySelector(s);
+
+function isSafeHttpUrl(rawUrl){
+ try{
+  const trimmed=String(rawUrl||'').trim().replace(/[),.;!?]+$/,'');
+  if(!/^https?:\/\//i.test(trimmed))return'';
+  const parsed=new URL(trimmed);
+  if(parsed.protocol!=='http:'&&parsed.protocol!=='https:')return'';
+  return parsed.href;
+ }catch(x){return''}
+}
+
+function linkifySafe(rawText){
+ const str=String(rawText??'');
+ const urlRegex=/https?:\/\/[^\s<>"']+/gi;
+ let out='';
+ let lastIdx=0;
+ let match;
+ while((match=urlRegex.exec(str))!==null){
+  const start=match.index;
+  const fullMatch=match[0];
+  out+=esc(str.slice(lastIdx,start));
+  const cleanMatch=fullMatch.replace(/[),.;!?]+$/,'');
+  const trailing=fullMatch.slice(cleanMatch.length);
+  const safeHref=isSafeHttpUrl(cleanMatch);
+  if(safeHref){
+   out+=`<a href="${esc(safeHref)}" target="_blank" rel="noopener noreferrer" class="underline decoration-current/70 underline-offset-2 font-semibold break-all hover:opacity-85">${esc(cleanMatch)}</a>${esc(trailing)}`;
+  }else{
+   out+=esc(fullMatch);
+  }
+  lastIdx=start+fullMatch.length;
+ }
+ out+=esc(str.slice(lastIdx));
+ return out;
+}
+
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const uid=()=>Math.random().toString(36).slice(2,10);
 
@@ -262,3 +297,4 @@ const T={
  trip:{icon:'tent',emoji:'🏕️',bg:'from-violet-600 to-fuchsia-500'}
 };
 const sportLabel = k => L('sport_'+(T[k]?k:'wielrennen'));
+
