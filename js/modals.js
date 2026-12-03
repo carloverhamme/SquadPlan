@@ -205,6 +205,39 @@ function openLangModal(){
 }
 
 /* ---------- Auth Modal & Profiel ---------- */
+
+function openMySocialListModal(mode='followers'){
+ loadFollowing();
+ const m=$('#modal');m.classList.remove('hidden');m.classList.add('flex');
+ const isFollowers=mode==='followers';
+ const items=isFollowers?FOLLOWERS:FOLLOWING;
+ const title=isFollowers?L('followers_lbl'):L('following_count_lbl');
+ const emptyTxt=isFollowers?L('followers_empty'):L('following_empty');
+
+ m.innerHTML=`<div class="bg-white rounded-3xl max-w-md w-full p-5 shadow-2xl relative max-h-[85vh] flex flex-col border border-slate-200/60">
+  <button data-act="closemodal" class="absolute top-4 right-4 w-8 h-8 rounded-full bg-slate-100 flex items-center justify-center">${ic('x','w-4 h-4')}</button>
+  <div class="flex items-center justify-between border-b border-slate-200 pb-3 mb-3 pr-8">
+   <h3 class="font-extrabold text-lg flex items-center gap-2">${ic('users','w-5 h-5 text-orange-500')}<span>${esc(title)} (${items.length})</span></h3>
+   <button data-act="auth" class="text-xs font-bold text-slate-500 hover:text-slate-900 underline">${esc(L('back'))}</button>
+  </div>
+  <div class="overflow-y-auto space-y-2 flex-1 pr-0.5">
+   ${items.length?items.map(person=>{
+    const nm=person.name||'—';
+    const pUid=person.uid||'';
+    const av=person.avatar||(getPublicProfile(pUid,nm).avatar||'');
+    return`<div class="flex items-center justify-between gap-2 p-2.5 rounded-2xl bg-slate-50 border border-slate-200/70">
+     <button data-act="openpersonprofile" data-uid="${esc(pUid)}" data-name="${esc(nm)}" class="flex items-center gap-2.5 text-left flex-1 min-w-0">
+      ${avatarBadge(nm,av,'w-9 h-9 text-xs')}
+      <span class="font-bold text-sm text-slate-900 truncate">${esc(nm)}</span>
+     </button>
+     ${!isFollowers?`<button data-act="unfollow_from_list" data-uid="${esc(pUid)}" data-name="${esc(nm)}" class="text-xs font-bold px-2.5 py-1.5 rounded-xl bg-rose-50 text-rose-600 hover:bg-rose-100 shrink-0">${esc(L('unfollow_btn'))}</button>`:''}
+    </div>`;
+   }).join(''):`<div class="text-center py-8 text-slate-400 text-xs">${esc(emptyTxt)}</div>`}
+  </div>
+ </div>`;
+ lucide.createIcons();
+}
+
 function openAuthModal(tab='login', bannerMsg='', prefillEmail=''){
  const m=$('#modal');m.classList.remove('hidden');m.classList.add('flex');
  const isConfigured=!!sb;
@@ -241,9 +274,9 @@ function openAuthModal(tab='login', bannerMsg='', prefillEmail=''){
    </div>
 
    <div class="grid grid-cols-3 gap-2 text-center my-4 bg-slate-50 rounded-2xl p-2.5 border border-slate-200/70">
-    <div><div class="font-black text-base">${organizedCount}</div><div class="text-[10px] text-slate-500 font-semibold">${esc(L('tag_org').replace('👑 ',''))}</div></div>
-    <div><div class="font-black text-base text-emerald-600">${FOLLOWERS.length}</div><div class="text-[10px] text-slate-500 font-semibold">${esc(L('followers_lbl'))}</div></div>
-    <div><div class="font-black text-base text-orange-500">${FOLLOWING.length}</div><div class="text-[10px] text-slate-500 font-semibold">${esc(L('following_count_lbl'))}</div></div>
+    <div class="p-1"><div class="font-black text-base">${organizedCount}</div><div class="text-[10px] text-slate-500 font-semibold">${esc(L('tag_org').replace('👑 ',''))}</div></div>
+    <button data-act="myfollowers" class="p-1 rounded-xl hover:bg-white active:scale-95 transition cursor-pointer"><div class="font-black text-base text-emerald-600">${FOLLOWERS.length}</div><div class="text-[10px] text-slate-600 font-bold underline decoration-dotted underline-offset-2">${esc(L('followers_lbl'))}</div></button>
+    <button data-act="myfollowing" class="p-1 rounded-xl hover:bg-white active:scale-95 transition cursor-pointer"><div class="font-black text-base text-orange-500">${FOLLOWING.length}</div><div class="text-[10px] text-slate-600 font-bold underline decoration-dotted underline-offset-2">${esc(L('following_count_lbl'))}</div></button>
    </div>
 
    <label class="block text-xs font-bold mb-1">${esc(L('f_owner'))}</label>
@@ -334,19 +367,27 @@ async function startChat(){
  msgs=e.chat||[];paintChat();
 }
 async function sendMsg(text){
- const e=S.ev,m={id:uid(),event_id:e.id,uid:currentActorId(),name:currentActorName(),text,created_at:new Date().toISOString()};
+ const e=S.ev;if(!e)return;
+ const senderName=currentActorName()||S.me.trim()||'Gast';
+ const senderUid=currentActorId()||guestId||'anon';
+ const m={id:uid(),event_id:e.id,uid:senderUid,name:senderName,text,created_at:new Date().toISOString()};
  if(sb){
   const tempId='temp_'+uid();
   msgs.push({...m,id:tempId,_pending:true});paintChat();
-  const {data,error}=await sb.from('messages').insert({event_id:e.id,uid:m.uid,name:m.name,text:m.text}).select().single();
+  let res=await sb.from('messages').insert({event_id:e.id,uid:m.uid,name:m.name,text:m.text}).select().single();
+  if(res.error&&/column.*uid|uuid|invalid input syntax/i.test(res.error.message||'')){
+   res=await sb.from('messages').insert({event_id:e.id,name:m.name,text:m.text}).select().single();
+  }
+  const {data,error}=res;
   if(error){
    msgs=msgs.filter(x=>x.id!==tempId);paintChat();
-   toast('Error: '+error.message);
+   (e.chat=e.chat||[]).push(m);msgs.push(m);saveLocal();paintChat();
+   toast('Chat sync fout: '+error.message+' (lokaal bewaard)',4000);
   }else if(data){
    const alreadyViaRt=msgs.some(x=>x.id===data.id);
    msgs=alreadyViaRt?msgs.filter(x=>x.id!==tempId):msgs.map(x=>x.id===tempId?data:x);
+   try{localStorage.setItem('sp_chat_'+e.id,JSON.stringify(msgs))}catch(x){}
    paintChat();
   }
  }else{(e.chat=e.chat||[]).push(m);msgs=e.chat;saveLocal();paintChat()}
 }
-

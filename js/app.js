@@ -53,6 +53,21 @@ document.addEventListener('click',async ev=>{const b=ev.target.closest('[data-ac
   toggleFollowPerson(b.dataset.uid,b.dataset.name);
   openNotifsModal();return;
  }
+ if(a==='myfollowers'){openMySocialListModal('followers');return}
+ if(a==='myfollowing'){openMySocialListModal('following');return}
+ if(a==='openpersonprofile'){
+  const nm=(b.dataset.name||'').trim();
+  const pUid=(b.dataset.uid||'').trim();
+  if(!nm)return;
+  const pub=getPublicProfile(pUid,nm);
+  openMemberCard(nm,pub.avatar||'',pub.bio||'',pub.favSport||'',pub.favSport?sportLabel(pub.favSport):'',pUid||pub.uid||'');
+  return;
+ }
+ if(a==='unfollow_from_list'){
+  toggleFollowPerson(b.dataset.uid,b.dataset.name);
+  openMySocialListModal('following');
+  render();return;
+ }
  if(a==='zoomclimb'){
   const g=(draft&&draft.gpx)?draft.gpx:(e&&e.gpx);
   const c=g&&g.climbs&&g.climbs[+b.dataset.idx];
