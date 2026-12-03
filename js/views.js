@@ -32,9 +32,8 @@ function viewList(h){const td=today();let Lst,ti,sub,emp;
   Lst=EV.filter(e=>{
    const isFuture=(e.date||'')>=td;
    const isPub=e.vis!=='private';
-   const isHike=String(e.type||'').toLowerCase()==='hiken';
    const followed=isFollowingPerson(e.owner,e.ownerName);
-   return isFuture&&isPub&&isHike&&followed;
+   return isFuture&&isPub&&followed;
   }).sort((a,b)=>a.date.localeCompare(b.date));
   ti=L('for_you_tab');sub=L('for_you_sub');emp=L('for_you_empty');
  }
