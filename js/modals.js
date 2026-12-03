@@ -64,9 +64,7 @@ function openNotifsModal(){
   </div>
   ${NOTIFS.length?`<button data-act="clearnotifs" class="mt-2 pt-2 border-t border-slate-100 text-xs font-bold text-slate-400 hover:text-rose-600 text-center w-full">${esc(L('notifs_clear'))}</button>`:''}
   <div class="mt-3 pt-3 border-t border-slate-200">
-   <div class="text-xs font-extrabold uppercase tracking-wide text-slate-500 mb-2 flex items-center gap-1.5">${ic('users','w-3.5 h-3.5 text-orange-500')}<span>${esc(L('following_lbl'))} (${FOLLOWING.length})</span></div>
-   ${FOLLOWING.length?`<div class="flex flex-wrap gap-1.5">${FOLLOWING.map(f=>`<span class="inline-flex items-center gap-1.5 bg-slate-100 text-slate-800 pl-1.5 pr-2.5 py-1 rounded-full text-xs font-bold">${avatarBadge(f.name,f.avatar,'w-5 h-5 text-[9px]')}<span>${esc(f.name)}</span><button data-act="unfollow" data-uid="${esc(f.uid||'')}" data-name="${esc(f.name)}" title="${esc(L('unfollow_btn'))}" class="hover:text-rose-600 ml-0.5">×</button></span>`).join('')}</div>`:`<p class="text-[11px] text-slate-400">${esc(L('following_empty'))}</p>`}
-  </div>
+
  </div>`;
  lucide.createIcons();
 }
