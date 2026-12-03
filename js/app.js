@@ -30,8 +30,15 @@ document.addEventListener('click',async ev=>{const b=ev.target.closest('[data-ac
   return;
  }
  if(a==='togglefollow'){
-  toggleFollowPerson(b.dataset.uid,b.dataset.name,b.dataset.avatar,b.dataset.bio,b.dataset.sport);
-  closeModal();render();return;
+  const nm=b.dataset.name||'';
+  const oUid=b.dataset.uid||'';
+  const av=b.dataset.avatar||'';
+  const bio=b.dataset.bio||'';
+  const sp=b.dataset.sport||'';
+  const stLabel=e?({ja:L('tag_yes'),misschien:L('tag_maybe'),nee:L('tag_no'),wachtlijst:'⏳ '+L('waitlist_lbl')})[(e.rsvp||[]).find(x=>x.name.toLowerCase()===nm.toLowerCase())?.s]||L('tag_org'):L('tag_org');
+  toggleFollowPerson(oUid,nm,av,bio,sp);
+  openMemberCard(nm,av,bio,sp,stLabel,oUid);
+  render();return;
  }
  if(a==='unfollow'){
   toggleFollowPerson(b.dataset.uid,b.dataset.name);

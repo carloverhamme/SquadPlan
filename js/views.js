@@ -24,9 +24,14 @@ const evCard=e=>{const t=T[e.type]||T.wielrennen,n=(e.rsvp||[]).filter(r=>r.s===
  return`<button data-act="open" data-id="${e.id}" class="w-full text-left bg-white rounded-2xl shadow-sm p-3 mt-3 flex gap-3 items-center active:scale-[.98] transition"><div class="w-12 h-12 shrink-0 rounded-xl bg-gradient-to-br ${t.bg} text-white flex items-center justify-center">${ic(t.icon,'w-6 h-6')}</div><div class="flex-1 min-w-0"><div class="font-extrabold truncate">${esc(e.title)}</div><div class="text-xs text-slate-500 truncate">${fmtShort(e.date)} · ${esc(e.time)} · ${esc(e.loc)}</div><div class="text-xs mt-1 flex flex-wrap gap-x-2 text-slate-700"><span class="${isFull?'text-rose-600 font-bold':''}">${mx>0?`${n}/${mx}`:n} ${esc(L('going_count'))}${isFull?' · 🔒':''}</span><span>${e.vis==='private'?L('vis_private'):L('vis_public')}</span>${len!=null?`<span>🛣️ ${len.toFixed(1)} km</span>`:''}${d!=null?`<span>📍 ${d<10?d.toFixed(1):d.toFixed(0)} km</span>`:''}${tag?`<b>${tag}</b>`:''}</div></div>${ic('chevron-right','w-5 h-5 text-slate-300')}</button>`};
 
 function viewList(h){const td=today();let Lst,ti,sub,emp;
- const isExplore=!['aankomend','geschiedenis'].includes(h);
+ loadFollowing();
+ const isExplore=h==='explore';
  if(h==='aankomend'){Lst=EV.filter(e=>e.date>=td&&(mine(e)||(inv(e)&&inv(e).s!=='nee'))).sort((a,b)=>a.date.localeCompare(b.date));ti=L('nav_upcoming');sub=L('sub_upcoming');emp=L('empty_upcoming')}
  else if(h==='geschiedenis'){Lst=EV.filter(e=>e.date<td&&(mine(e)||inv(e))).sort((a,b)=>b.date.localeCompare(a.date));ti=L('nav_history');sub=L('sub_history');emp=L('empty_history')}
+ else if(h==='foryou'){
+  Lst=EV.filter(e=>e.date>=td&&e.vis!=='private'&&e.type==='hiken'&&isFollowingPerson(e.owner,e.ownerName)).sort((a,b)=>a.date.localeCompare(b.date));
+  ti=L('for_you_tab');sub=L('for_you_sub');emp=L('for_you_empty');
+ }
  else{
   Lst=EV.filter(e=>e.date>=td&&e.vis!=='private');
   ti=L('nav_explore');sub=L('sub_explore');emp=L('empty_explore');
@@ -106,7 +111,7 @@ function viewList(h){const td=today();let Lst,ti,sub,emp;
  ${sb?'':'<div class="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2 mt-3 flex items-center justify-between"><span>⚠️ Local mode</span><button data-act="modaltab_open" class="underline font-bold">Supabase</button></div>'}
  ${Lst.length?Lst.map(evCard).join(''):`<div class="text-center text-slate-500 py-10">${esc(emp)}${hasActiveFilters?`<br><button data-act="resetfilters" class="mt-3 bg-slate-900 text-white font-bold px-4 py-2 rounded-xl text-sm">${esc(L('clear_filters'))}</button>`:(!EV.length?'<br><button data-act="demo" class="mt-3 bg-orange-500 text-white font-bold px-4 py-2 rounded-xl">Demo</button>':'')}</div>`}`}
 
-const tabbar=h=>`<nav class="fixed bottom-0 inset-x-0 z-[1500] bg-white border-t border-slate-200" style="padding-bottom:env(safe-area-inset-bottom,0px)"><div class="max-w-2xl mx-auto grid grid-cols-4">${[['explore','compass',L('nav_explore')],['aankomend','calendar-check',L('nav_upcoming')],['geschiedenis','history',L('nav_history')],['nieuw','circle-plus',L('nav_new')]].map(([k,i,l])=>`<button data-act="${k==='nieuw'?'new':'go'}" data-h="${k}" class="py-2 flex flex-col items-center gap-0.5 text-[11px] font-bold ${h===k?'text-orange-500':'text-slate-400'}">${ic(i,'w-5 h-5')}${esc(l)}</button>`).join('')}</div></nav>`;
+const tabbar=h=>`<nav class="fixed bottom-0 inset-x-0 z-[1500] bg-white border-t border-slate-200" style="padding-bottom:env(safe-area-inset-bottom,0px)"><div class="max-w-2xl mx-auto grid grid-cols-5">${[['explore','compass',L('nav_explore')],['foryou','sparkles',L('for_you_tab')],['aankomend','calendar-check',L('nav_upcoming')],['geschiedenis','history',L('nav_history')],['nieuw','circle-plus',L('nav_new')]].map(([k,i,l])=>`<button data-act="${k==='nieuw'?'new':'go'}" data-h="${k}" class="py-2 flex flex-col items-center gap-0.5 text-[11px] font-bold ${h===k?'text-orange-500':'text-slate-400'}">${ic(i,'w-5 h-5')}${esc(l)}</button>`).join('')}</div></nav>`;
 
 function toast(m,dur=2800){const t=$('#toast');t.textContent=m;t.style.opacity=1;clearTimeout(toast.t);toast.t=setTimeout(()=>t.style.opacity=0,dur)}
 const ic=(n,c='w-4 h-4')=>`<i data-lucide="${n}" class="${c}"></i>`;
@@ -271,3 +276,4 @@ function readForm(){
  }
  const ow=$('#f-owner');if(ow&&ow.value.trim()){S.me=ow.value.trim();localStorage.setItem('sp_me',S.me)}
 }
+

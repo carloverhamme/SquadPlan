@@ -155,9 +155,13 @@ function openMemberCard(name, avatar, bio, favSport, statusLabel, uid=''){
  const sp=favSport&&T[favSport]?T[favSport]:null;
  const isSelf=(uid&&uid===currentActorId())||(!uid&&name.toLowerCase()===currentActorName().toLowerCase());
  const following=isFollowingPerson(uid,name);
- m.innerHTML=`<div class="bg-white rounded-3xl max-w-xs w-full p-5 shadow-2xl relative text-center border border-slate-200/60">
-  <button data-act="closemodal" class="absolute top-3.5 right-3.5 w-8 h-8 rounded-full bg-slate-100 flex items-center justify-center">${ic('x','w-4 h-4')}</button>
-  <div class="flex flex-col items-center mt-1">
+ const counts=getSocialCounts(uid,name);
+ m.innerHTML=`<div class="bg-white rounded-3xl max-w-md w-full p-5 shadow-2xl relative border border-slate-200/60">
+  <button data-act="closemodal" class="absolute top-4 right-4 w-8 h-8 rounded-full bg-slate-100 flex items-center justify-center">${ic('x','w-4 h-4')}</button>
+  <div class="border-b border-slate-200 pb-3 mb-4 pr-8">
+   <span class="px-3 py-1 rounded-xl text-xs font-extrabold bg-emerald-100 text-emerald-800 inline-flex items-center gap-1.5">${ic('user','w-3.5 h-3.5')}${esc(L('profile'))}</span>
+  </div>
+  <div class="flex flex-col items-center text-center">
    ${avatar
      ?`<img src="${esc(avatar)}" alt="${esc(name)}" class="w-20 h-20 rounded-full object-cover border-4 border-orange-100 shadow">`
      :`<div class="w-20 h-20 rounded-full bg-gradient-to-br from-orange-500 to-amber-400 text-white font-black text-2xl flex items-center justify-center border-4 border-orange-100 shadow">${esc(getInitials(name))}</div>`
@@ -165,7 +169,11 @@ function openMemberCard(name, avatar, bio, favSport, statusLabel, uid=''){
    <h3 class="font-black text-xl text-slate-900 mt-3">${esc(name)}</h3>
    ${statusLabel?`<span class="mt-1 inline-block text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-600">${esc(statusLabel)}</span>`:''}
    ${sp?`<div class="mt-2 inline-flex items-center gap-1.5 text-xs font-bold px-3 py-1 rounded-full bg-orange-50 text-orange-700 border border-orange-200/70">${sp.emoji} ${esc(sportLabel(favSport))}</div>`:''}
-   <div class="mt-3 w-full bg-slate-50 rounded-2xl p-3 border border-slate-200/70 text-xs text-slate-600 leading-relaxed">
+   <div class="grid grid-cols-2 gap-2 w-full my-3.5 bg-slate-50 rounded-2xl p-2.5 border border-slate-200/70">
+    <div><div class="font-black text-base text-slate-900">${counts.followers}</div><div class="text-[10px] text-slate-500 font-semibold">${esc(L('followers_lbl'))}</div></div>
+    <div><div class="font-black text-base text-orange-500">${counts.following}</div><div class="text-[10px] text-slate-500 font-semibold">${esc(L('following_count_lbl'))}</div></div>
+   </div>
+   <div class="w-full bg-slate-50 rounded-2xl p-3 border border-slate-200/70 text-xs text-slate-600 leading-relaxed">
     ${bio?esc(bio):'<span class="italic text-slate-400">—</span>'}
    </div>
    ${!isSelf?`
@@ -234,8 +242,8 @@ function openAuthModal(tab='login', bannerMsg='', prefillEmail=''){
 
    <div class="grid grid-cols-3 gap-2 text-center my-4 bg-slate-50 rounded-2xl p-2.5 border border-slate-200/70">
     <div><div class="font-black text-base">${organizedCount}</div><div class="text-[10px] text-slate-500 font-semibold">${esc(L('tag_org').replace('👑 ',''))}</div></div>
-    <div><div class="font-black text-base text-emerald-600">${joinedCount}</div><div class="text-[10px] text-slate-500 font-semibold">${esc(L('grp_yes'))}</div></div>
-    <div><div class="font-black text-base text-orange-500">${totalKm} km</div><div class="text-[10px] text-slate-500 font-semibold">${esc(L('stat_dist'))}</div></div>
+    <div><div class="font-black text-base text-emerald-600">${FOLLOWERS.length}</div><div class="text-[10px] text-slate-500 font-semibold">${esc(L('followers_lbl'))}</div></div>
+    <div><div class="font-black text-base text-orange-500">${FOLLOWING.length}</div><div class="text-[10px] text-slate-500 font-semibold">${esc(L('following_count_lbl'))}</div></div>
    </div>
 
    <label class="block text-xs font-bold mb-1">${esc(L('f_owner'))}</label>
@@ -309,3 +317,36 @@ function confirmDeleteModal(e){
  </div>`;
  lucide.createIcons();
 }
+
+/* ---------- Chat ---------- */
+const chatHtml=()=>msgs.length?msgs.map(m=>{const isMe=(m.uid&&m.uid===currentActorId())||m.name.toLowerCase()===currentActorName().toLowerCase();return`<div class="flex ${isMe?'justify-end':''}"><div class="max-w-[80%] rounded-2xl px-3 py-1.5 text-sm ${isMe?'bg-orange-500 text-white':'bg-slate-100'}"><div class="text-[10px] font-bold opacity-70">${esc(m.name)}</div>${esc(m.text)}</div></div>`}).join(''):`<p class="text-sm text-slate-400">${esc(L('no_msgs'))}</p>`;
+function paintChat(){const c=$('#chat');if(c){c.innerHTML=chatHtml();c.scrollTop=c.scrollHeight}}
+async function startChat(){
+ const e=S.ev;if(!e)return;
+ const cKey='sp_chat_'+e.id;
+ if(sb&&navigator.onLine){
+  try{
+   const {data}=await sb.from('messages').select('*').eq('event_id',e.id).order('created_at',{ascending:true});
+   if(data){msgs=data;try{localStorage.setItem(cKey,JSON.stringify(msgs))}catch(x){}paintChat();return;}
+  }catch(x){}
+ }
+ try{const cached=JSON.parse(localStorage.getItem(cKey));if(Array.isArray(cached)){msgs=cached;paintChat();return}}catch(x){}
+ msgs=e.chat||[];paintChat();
+}
+async function sendMsg(text){
+ const e=S.ev,m={id:uid(),event_id:e.id,uid:currentActorId(),name:currentActorName(),text,created_at:new Date().toISOString()};
+ if(sb){
+  const tempId='temp_'+uid();
+  msgs.push({...m,id:tempId,_pending:true});paintChat();
+  const {data,error}=await sb.from('messages').insert({event_id:e.id,uid:m.uid,name:m.name,text:m.text}).select().single();
+  if(error){
+   msgs=msgs.filter(x=>x.id!==tempId);paintChat();
+   toast('Error: '+error.message);
+  }else if(data){
+   const alreadyViaRt=msgs.some(x=>x.id===data.id);
+   msgs=alreadyViaRt?msgs.filter(x=>x.id!==tempId):msgs.map(x=>x.id===tempId?data:x);
+   paintChat();
+  }
+ }else{(e.chat=e.chat||[]).push(m);msgs=e.chat;saveLocal();paintChat()}
+}
+

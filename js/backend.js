@@ -54,11 +54,76 @@ function normalizeWaitlist(e){
 
 /* ---------- State & Supabase Backend ---------- */
 
-/* ---------- Volgen van personen & meldingen bij nieuwe plannen ---------- */
+/* ---------- Volgen van personen & meldingen bij nieuwe plannen / volgers ---------- */
 let FOLLOWING=[];
+let FOLLOWERS=[];
 const followKey=()=>'sp_following_'+(currentActorId()||'local');
-function loadFollowing(){try{FOLLOWING=JSON.parse(localStorage.getItem(followKey()))||[]}catch(x){FOLLOWING=[]}}
-function saveFollowing(){try{localStorage.setItem(followKey(),JSON.stringify(FOLLOWING.slice(0,100)))}catch(x){}}
+const followersKey=()=>'sp_followers_'+(currentActorId()||'local');
+
+function loadFollowing(){
+ try{FOLLOWING=JSON.parse(localStorage.getItem(followKey()))||[]}catch(x){FOLLOWING=[]}
+ try{FOLLOWERS=JSON.parse(localStorage.getItem(followersKey()))||[]}catch(x){FOLLOWERS=[]}
+}
+
+function saveFollowing(){
+ try{localStorage.setItem(followKey(),JSON.stringify(FOLLOWING.slice(0,100)))}catch(x){}
+ if(sb&&user){
+  sb.auth.updateUser({data:{
+   following_count:FOLLOWING.length,
+   followers_count:FOLLOWERS.length,
+   following_list:FOLLOWING.slice(0,100).map(f=>({uid:f.uid||'',name:f.name||''}))
+  }}).catch(()=>{});
+ }
+}
+
+function saveFollowers(){
+ try{localStorage.setItem(followersKey(),JSON.stringify(FOLLOWERS.slice(0,100)))}catch(x){}
+ if(sb&&user){
+  sb.auth.updateUser({data:{followers_count:FOLLOWERS.length}}).catch(()=>{});
+ }
+}
+
+function recordFollower(followerUid,followerName){
+ loadFollowing();
+ const u=(followerUid||'').trim();
+ const nm=(followerName||'').trim()||'Iemand';
+ const meId=currentActorId(),meName=currentActorName();
+ if((u&&u===meId)||(meName&&nm.toLowerCase()===meName.toLowerCase()))return;
+ const exists=FOLLOWERS.some(f=>(u&&f.uid&&f.uid===u)||(f.name.toLowerCase()===nm.toLowerCase()));
+ if(!exists){
+  FOLLOWERS.unshift({uid:u,name:nm,t:Date.now()});
+  saveFollowers();
+  addNotif('','SquadPlan','follow',`${nm} ${L('started_following_notif')}`);
+ }
+}
+
+function getSocialCounts(targetUid,targetName){
+ loadFollowing();
+ const u=(targetUid||'').trim();
+ const nm=(targetName||'').trim().toLowerCase();
+ const isSelf=(u&&u===currentActorId())||(!u&&nm&&nm===currentActorName().toLowerCase());
+ if(isSelf){
+  return{followers:FOLLOWERS.length,following:FOLLOWING.length};
+ }
+ // Probeer bekende counts op te halen uit event-deelnemers of localStorage
+ let baseFollowers=0,baseFollowing=0;
+ for(const evItem of EV){
+  if((u&&evItem.owner===u)||(!u&&nm&&(evItem.ownerName||'').toLowerCase()===nm)){
+   if(typeof evItem.ownerFollowers==='number')baseFollowers=Math.max(baseFollowers,evItem.ownerFollowers);
+   if(typeof evItem.ownerFollowing==='number')baseFollowing=Math.max(baseFollowing,evItem.ownerFollowing);
+  }
+  for(const r of (evItem.rsvp||[])){
+   if((u&&r.uid===u)||(!u&&nm&&(r.name||'').toLowerCase()===nm)){
+    if(typeof r.followersCount==='number')baseFollowers=Math.max(baseFollowers,r.followersCount);
+    if(typeof r.followingCount==='number')baseFollowing=Math.max(baseFollowing,r.followingCount);
+   }
+  }
+ }
+ // Als wij de persoon volgen, telt dat +1 bij hun volgers als ze nog niet in hun eigen baseFollowers zitten
+ const weFollow=isFollowingPerson(u,targetName);
+ const adjFollowers=Math.max(0,baseFollowers+(weFollow?1:0));
+ return{followers:adjFollowers,following:Math.max(0,baseFollowing)};
+}
 
 function isFollowingPerson(uid,name){
  loadFollowing();
@@ -83,6 +148,20 @@ function toggleFollowPerson(uid,name,avatar='',bio='',favSport=''){
  FOLLOWING.unshift({uid:u,name:cleanName,avatar:avatar||'',bio:bio||'',favSport:favSport||'',t:Date.now()});
  saveFollowing();
  toast(L('followed_toast')+' '+cleanName+' ✨');
+
+ // Stuur ook een realtime follow-melding indien verbonden met Supabase
+ if(sb&&globalRtChannel){
+  globalRtChannel.send({
+   type:'broadcast',
+   event:'follow_user',
+   payload:{
+    targetUid:u,
+    targetName:cleanName,
+    fromUid:currentActorId(),
+    fromName:currentActorName()||'Iemand'
+   }
+  }).catch(()=>{});
+ }
  return true;
 }
 
@@ -268,6 +347,16 @@ function startGlobalRealtime(){
     addNotif(evObj.id,evObj.title,'chat',`${p.name}: "${preview}"`);
    }
   })
+  .on('broadcast',{event:'follow_user'},payload=>{
+   const p=payload?.payload;
+   if(!p)return;
+   const meId=currentActorId(),meName=currentActorName().toLowerCase();
+   const isForMe=(p.targetUid&&p.targetUid===meId)||(p.targetName&&meName&&p.targetName.toLowerCase()===meName);
+   if(isForMe){
+    recordFollower(p.fromUid,p.fromName);
+    render();
+   }
+  })
   .subscribe();
 }
 
@@ -338,3 +427,4 @@ async function resolveUserLocation(){
  toast('📍 unavailable');
  return false;
 }
+
