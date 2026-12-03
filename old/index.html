@@ -1,0 +1,1954 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<title>SquadPlan – plan je groepsrit zonder appchaos</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#047857">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="SquadPlan">
+<link id="pwa-manifest" rel="manifest">
+<link id="pwa-apple-icon" rel="apple-touch-icon">
+
+<link rel="icon" href="icon.png">
+
+<script>
+(function(){
+
+ const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#047857"/><stop offset="100%" stop-color="#84cc16"/></linearGradient></defs>
+  <rect width="512" height="512" rx="112" fill="url(#g)"/>
+  <path d="M96 368L204 188l68 96 52-68 92 152H96z" fill="#ffffff"/>
+  <path d="M204 188l34 48-26 22-24-22 16-48z" fill="#f97316"/>
+ </svg>`;
+ const svgUrl = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+ const appleLink = document.getElementById('pwa-apple-icon');
+ if(appleLink) appleLink.href = svgUrl;
+
+ const manifest = {
+  name: 'SquadPlan – Groepsritten & Trips',
+  short_name: 'SquadPlan',
+  description: 'Plan groepsritten, hikes en trips met GPX, weer, carpool en spullenlijst.',
+  start_url: location.href.split('#')[0],
+  display: 'standalone',
+  background_color: '#f1f5f0',
+  theme_color: '#047857',
+  icons: [
+   { src: svgUrl, sizes: '192x192', type: 'image/svg+xml', purpose: 'any maskable' },
+   { src: svgUrl, sizes: '512x512', type: 'image/svg+xml', purpose: 'any maskable' }
+  ]
+ };
+ try{
+  const mBlob = new Blob([JSON.stringify(manifest)], {type:'application/manifest+json'});
+  const mLink = document.getElementById('pwa-manifest');
+  if(mLink) mLink.href = URL.createObjectURL(mBlob);
+ }catch(e){}
+})();
+</script>
+<script src="https://cdn.tailwindcss.com/3.4.17"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.css" />
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/lucide@0.468.0/dist/umd/lucide.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+body{background:#f1f5f0;color:#14261c;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;transition:background-color .2s,color .2s}
+.leaflet-container{background:#dbe8dc;outline:0}
+input,select,textarea{font:inherit}
+.ro [data-act=delcar],.ro [data-act=join],.ro [data-act=leave],.ro [data-act=claim],.ro [data-act=etoggle],.ro [data-act=kick],.ro .addcar,.ro .gearadd{display:none}.ro [data-act=release]{pointer-events:none}
+</style>
+</head>
+<body class="min-h-screen">
+<div id="app" class="max-w-2xl mx-auto px-3 pb-24"></div>
+<div id="modal" class="fixed inset-0 z-[2500] bg-black/60 backdrop-blur-xs hidden items-center justify-center p-4"></div>
+<div id="toast" class="fixed left-1/2 -translate-x-1/2 bottom-20 z-[3000] bg-slate-900 text-white text-sm px-4 py-2.5 rounded-full shadow-lg opacity-0 pointer-events-none transition-opacity text-center max-w-[90vw] border border-white/10"></div>
+
+<script>
+/* ==========================================================================
+   SUPABASE CONFIGURATIE (Vul hier optioneel je vaste URL & Key in)
+   ========================================================================== */
+const DEFAULT_SB_URL = 'https://bdqrjhebyqevdyhncepw.supabase.co';
+const DEFAULT_SB_KEY = 'sb_publishable_2KILhj79jrbSVbusAjnCSw_SMvxRvhA';
+
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const uid=()=>Math.random().toString(36).slice(2,10);
+
+/* ---------- Meertaligheid (NL / EN / FR / IT) & Dag/Nacht Modus ---------- */
+const LANGS = {
+ nl: {
+  code:'nl', locale:'nl-BE', flag:'🇧🇪', name:'Nederlands (BE)',
+  sport_wielrennen:'Wielrennen', sport_ski:'Skiën/Snowboarden', sport_hiken:'Hiken', sport_trip:'Trip',
+  nav_explore:'Explore', nav_upcoming:'Aankomend', nav_history:'Geschiedenis', nav_new:'Nieuw',
+  sub_explore:'Publieke tochten in de buurt',
+  sub_upcoming:'Tochten waar je organisator bent, gaat of misschien meegaat',
+  sub_history:'Open een voorbije tocht en plan hem opnieuw.',
+  empty_explore:'Nog geen publieke tochten.',
+  empty_sport:'Geen publieke tochten voor deze sport.',
+  empty_upcoming:'Nog niets gepland.',
+  empty_history:'Nog geen voorbije tochten.',
+  empty_filter:'Geen tochten gevonden voor je huidige zoekopdracht of filters.',
+  search_ph:'Zoek op titel, regio, startplaats…',
+  filter_gpx:'Met GPX', filter_carpool:'Vrije carpool', filter_reset:'Reset', clear_filters:'Filters wissen',
+  lbl_sport:'Sport:', lbl_sort:'Sorteer:', opt_all:'Alles',
+  sort_date:'Datum', sort_dist:'Afstand tot start', sort_length:'Lengte rit',
+  going_count:'gaan mee', vis_private:'🔒 Privé', vis_public:'🌍 Publiek',
+  tag_org:'👑 Organisator', tag_yes:'✅ Gaat', tag_maybe:'🤔 Misschien', tag_no:'❌ Kan niet',
+  login:'Inloggen', profile:'Profiel', back:'Terug', org_by:'Georganiseerd door', navigate:'Navigeer',
+  wx_feels:'Gevoel', wx_temp:'Temperatuur', wx_gusts:'Stoten', wx_wind:'Wind', wx_rain:'Neerslag',
+  wx_unavail:'Weerbericht nog niet beschikbaar (datum ligt te ver vooruit of locatie ontbreekt)',
+  sec_info:'Route-info', sec_route:'Route', sec_who:'Wie gaat er mee?', sec_carpool:'Carpool', sec_gear:'Wie neemt wat mee?', sec_chat:'Chat',
+  stat_dist:'Afstand', stat_gain:'Hoogtemeters', stat_max:'Hoogste punt',
+  elev_title:'Hoogteprofiel', elev_hint:'Beweeg over grafiek voor km, hoogte & %',
+  climbs_title:'Gecategoriseerde beklimmingen', climbs_tap:'Tik om in te zoomen', climb_word:'Klim',
+  c_len:'Lengte', c_avg:'Gemiddeld', c_max:'Max.',
+  share_nav:'Deel naar Wahoo/Garmin', dl_gpx:'Download GPX',
+  logged_in_as:'Ingelogd als', name_ph:'Jouw naam (geen account nodig)',
+  btn_yes:'Ik ga mee', btn_maybe:'Misschien', btn_no:'Kan niet',
+  grp_yes:'Gaan mee', grp_maybe:'Misschien', grp_no:'Kunnen niet',
+  spots:'plekken', rack:'fietsendrager', free:'vrij', full:'vol',
+  leave_car:'Stap uit', join_car:'+ Stap in', del_car:'Verwijder mijn auto', no_cars:'Nog geen auto’s. Rijd jij?',
+  i_drive:'Ik rijd zelf met de auto', seats_lbl:'Plekken', add_car:'+ Auto',
+  i_bring:'Ik neem mee', claimed:'geclaimd', new_gear_ph:'Nieuw item toevoegen…',
+  no_msgs:'Nog geen berichten.', chat_ph:'Stuur een bericht…',
+  wa_share:'Kopieer WhatsApp-uitnodiging',
+  org_only:'Alleen jij als organisator', edit:'Aanpassen', del:'Verwijderen', replan:'Opnieuw plannen',
+  new_title:'Nieuwe tocht', edit_title:'Tocht aanpassen',
+  f_owner:'Jouw naam (organisator)', f_type:'Soort activiteit', f_title:'Titel', f_date:'Datum', f_time:'Tijd',
+  f_loc:'Startlocatie', f_vis:'Zichtbaarheid', f_vis_pub_sub:'Zichtbaar in Explore', f_vis_priv_sub:'Alleen via link',
+  f_desc:'Beschrijving / route-info', f_gpx:'GPX-bestand (optioneel)', f_gpx_up:'Upload .gpx', f_gpx_other:'Ander .gpx-bestand kiezen',
+  f_parts:'Onderdelen (zet uit wat je niet nodig hebt)',
+  f_banner:'Header-banner', banner_sport:'Sportkleur', banner_photo:'Eigen foto', banner_none:'Geen banner', banner_upload:'Kies bannerfoto', banner_change:'Andere bannerfoto kiezen', banner_remove:'Foto wissen', f_gear_list:'Wie neemt wat mee? (één item per regel)',
+  tpl_btn:'Sjabloon', btn_save:'Opslaan', btn_create:'Maak tocht aan', del_event_btn:'Tocht verwijderen',
+  notifs_title:'Meldingen', notifs_new:'nieuw', notifs_read_all:'Alles gelezen', notifs_clear:'Meldingen wissen',
+  notifs_empty:'Nog geen meldingen.', notifs_empty_sub:'Zet jezelf op Gaat of Misschien bij een tocht om updates en chatberichten te ontvangen.',
+  my_profile:'Mijn Profiel', lang_lbl:'Taal / Language',
+  f_max_spots:'Max. deelnemers (optioneel)', f_max_ph:'Onbeperkt', spots_left:'plekken vrij', event_full:'Volzet (wachtlijst)', waitlist_lbl:'Wachtlijst', btn_waitlist:'Op wachtlijst', joined_waitlist:'Op wachtlijst gezet ⏳', promoted_toast:'Plek vrijgekomen! Je staat nu bij Gaan mee 🎉',
+  offline_msg:'Offline modus — opgeslagen routes, kaartgegevens & lijsten blijven beschikbaar.'
+ },
+ en: {
+  code:'en', locale:'en-GB', flag:'🇬🇧', name:'English',
+  sport_wielrennen:'Cycling', sport_ski:'Skiing/Snowboard', sport_hiken:'Hiking', sport_trip:'Trip',
+  nav_explore:'Explore', nav_upcoming:'Upcoming', nav_history:'History', nav_new:'New',
+  sub_explore:'Public rides & trips nearby',
+  sub_upcoming:'Events you organize, attend or might join',
+  sub_history:'Open a past event to replan it.',
+  empty_explore:'No public events yet.',
+  empty_sport:'No public events for this sport.',
+  empty_upcoming:'Nothing planned yet.',
+  empty_history:'No past events yet.',
+  empty_filter:'No events match your search or filters.',
+  search_ph:'Search title, region, start location…',
+  filter_gpx:'With GPX', filter_carpool:'Free carpool', filter_reset:'Reset', clear_filters:'Clear filters',
+  lbl_sport:'Sport:', lbl_sort:'Sort:', opt_all:'All',
+  sort_date:'Date', sort_dist:'Distance to start', sort_length:'Route length',
+  going_count:'going', vis_private:'🔒 Private', vis_public:'🌍 Public',
+  tag_org:'👑 Organizer', tag_yes:'✅ Going', tag_maybe:'🤔 Maybe', tag_no:'❌ Can’t go',
+  login:'Log in', profile:'Profile', back:'Back', org_by:'Organized by', navigate:'Navigate',
+  wx_feels:'Feels', wx_temp:'Temperature', wx_gusts:'Gusts', wx_wind:'Wind', wx_rain:'Rain',
+  wx_unavail:'Forecast unavailable (date is too far ahead or location missing)',
+  sec_info:'Route info', sec_route:'Route', sec_who:'Who’s joining?', sec_carpool:'Carpool', sec_gear:'Who brings what?', sec_chat:'Chat',
+  stat_dist:'Distance', stat_gain:'Elevation gain', stat_max:'Highest point',
+  elev_title:'Elevation profile', elev_hint:'Hover/drag chart for km, elevation & %',
+  climbs_title:'Categorized climbs', climbs_tap:'Tap to zoom', climb_word:'Climb',
+  c_len:'Length', c_avg:'Average', c_max:'Max.',
+  share_nav:'Send to Wahoo/Garmin', dl_gpx:'Download GPX',
+  logged_in_as:'Logged in as', name_ph:'Your name (no account needed)',
+  btn_yes:'I’m going', btn_maybe:'Maybe', btn_no:'Can’t go',
+  grp_yes:'Going', grp_maybe:'Maybe', grp_no:'Can’t go',
+  spots:'seats', rack:'bike rack', free:'free', full:'full',
+  leave_car:'Leave', join_car:'+ Join', del_car:'Remove my car', no_cars:'No cars yet. Are you driving?',
+  i_drive:'I’m driving my car', seats_lbl:'Seats', add_car:'+ Car',
+  i_bring:'I’ll bring', claimed:'claimed', new_gear_ph:'Add new item…',
+  no_msgs:'No messages yet.', chat_ph:'Send a message…',
+  wa_share:'Copy WhatsApp invite',
+  org_only:'Organizer controls', edit:'Edit', del:'Delete', replan:'Plan again',
+  new_title:'New event', edit_title:'Edit event',
+  f_owner:'Your name (organizer)', f_type:'Activity type', f_title:'Title', f_date:'Date', f_time:'Time',
+  f_loc:'Start location', f_vis:'Visibility', f_vis_pub_sub:'Visible in Explore', f_vis_priv_sub:'Only via link',
+  f_desc:'Description / route notes', f_gpx:'GPX file (optional)', f_gpx_up:'Upload .gpx', f_gpx_other:'Choose another .gpx',
+  f_parts:'Modules (toggle off what you don’t need)',
+  f_banner:'Header banner', banner_sport:'Sport color', banner_photo:'Custom photo', banner_none:'No banner', banner_upload:'Choose banner photo', banner_change:'Choose another photo', banner_remove:'Remove photo', f_gear_list:'Packing list (one item per line)',
+  tpl_btn:'Template', btn_save:'Save', btn_create:'Create event', del_event_btn:'Delete event',
+  notifs_title:'Notifications', notifs_new:'new', notifs_read_all:'Mark all read', notifs_clear:'Clear notifications',
+  notifs_empty:'No notifications yet.', notifs_empty_sub:'RSVP Going or Maybe on an event to get live chat and update alerts.',
+  my_profile:'My Profile', lang_lbl:'Language',
+  f_max_spots:'Max participants (optional)', f_max_ph:'Unlimited', spots_left:'spots left', event_full:'Full (waitlist)', waitlist_lbl:'Waitlist', btn_waitlist:'Join waitlist', joined_waitlist:'Added to waitlist ⏳', promoted_toast:'Spot opened up! You are now Going 🎉',
+  offline_msg:'Offline mode — cached routes, maps & lists remain available.'
+ },
+ fr: {
+  code:'fr', locale:'fr-FR', flag:'🇫🇷', name:'Français',
+  sport_wielrennen:'Cyclisme', sport_ski:'Ski/Snowboard', sport_hiken:'Randonnée', sport_trip:'Trip',
+  nav_explore:'Explorer', nav_upcoming:'À venir', nav_history:'Historique', nav_new:'Nouveau',
+  sub_explore:'Sorties publiques à proximité',
+  sub_upcoming:'Sorties que vous organisez ou rejoignez',
+  sub_history:'Ouvrez une sortie passée pour la replanifier.',
+  empty_explore:'Aucune sortie publique.',
+  empty_sport:'Aucune sortie publique pour ce sport.',
+  empty_upcoming:'Rien de prévu pour le moment.',
+  empty_history:'Aucune sortie passée.',
+  empty_filter:'Aucune sortie ne correspond à votre recherche.',
+  search_ph:'Rechercher titre, région, départ…',
+  filter_gpx:'Avec GPX', filter_carpool:'Covoiturage libre', filter_reset:'Reset', clear_filters:'Effacer filtres',
+  lbl_sport:'Sport :', lbl_sort:'Trier :', opt_all:'Tout',
+  sort_date:'Date', sort_dist:'Distance du départ', sort_length:'Distance parcours',
+  going_count:'participants', vis_private:'🔒 Privé', vis_public:'🌍 Public',
+  tag_org:'👑 Organisateur', tag_yes:'✅ Participe', tag_maybe:'🤔 Peut-être', tag_no:'❌ Absent',
+  login:'Connexion', profile:'Profil', back:'Retour', org_by:'Organisé par', navigate:'Itinéraire',
+  wx_feels:'Ressenti', wx_temp:'Température', wx_gusts:'Rafales', wx_wind:'Vent', wx_rain:'Pluie',
+  wx_unavail:'Météo indisponible (date trop lointaine ou lieu manquant)',
+  sec_info:'Infos parcours', sec_route:'Parcours', sec_who:'Qui participe ?', sec_carpool:'Covoiturage', sec_gear:'Qui apporte quoi ?', sec_chat:'Discussion',
+  stat_dist:'Distance', stat_gain:'Dénivelé +', stat_max:'Point culminant',
+  elev_title:'Profil altimétrique', elev_hint:'Glissez sur le graphique pour km, altitude & %',
+  climbs_title:'Cols & ascensions', climbs_tap:'Touchez pour zoomer', climb_word:'Ascension',
+  c_len:'Longueur', c_avg:'Moyenne', c_max:'Max.',
+  share_nav:'Envoyer vers Wahoo/Garmin', dl_gpx:'Télécharger GPX',
+  logged_in_as:'Connecté en tant que', name_ph:'Votre nom (sans compte requis)',
+  btn_yes:'Je viens', btn_maybe:'Peut-être', btn_no:'Absent',
+  grp_yes:'Participants', grp_maybe:'Peut-être', grp_no:'Absents',
+  spots:'places', rack:'porte-vélos', free:'libre(s)', full:'complet',
+  leave_car:'Quitter', join_car:'+ Monter', del_car:'Supprimer ma voiture', no_cars:'Aucune voiture. Vous conduisez ?',
+  i_drive:'Je prends ma voiture', seats_lbl:'Places', add_car:'+ Voiture',
+  i_bring:'J’apporte', claimed:'pris', new_gear_ph:'Ajouter un élément…',
+  no_msgs:'Aucun message.', chat_ph:'Envoyer un message…',
+  wa_share:'Copier l’invitation WhatsApp',
+  org_only:'Options organisateur', edit:'Modifier', del:'Supprimer', replan:'Replanifier',
+  new_title:'Nouvelle sortie', edit_title:'Modifier la sortie',
+  f_owner:'Votre nom (organisateur)', f_type:'Type d’activité', f_title:'Titre', f_date:'Date', f_time:'Heure',
+  f_loc:'Lieu de départ', f_vis:'Visibilité', f_vis_pub_sub:'Visible dans Explorer', f_vis_priv_sub:'Uniquement via lien',
+  f_desc:'Description / infos parcours', f_gpx:'Fichier GPX (optionnel)', f_gpx_up:'Importer .gpx', f_gpx_other:'Choisir un autre .gpx',
+  f_parts:'Modules (désactivez l’inutile)',
+  f_banner:'Bannière d’en-tête', banner_sport:'Couleur sport', banner_photo:'Photo perso', banner_none:'Sans bannière', banner_upload:'Choisir une photo', banner_change:'Changer de photo', banner_remove:'Supprimer la photo', f_gear_list:'Matériel (un élément par ligne)',
+  tpl_btn:'Modèle', btn_save:'Enregistrer', btn_create:'Créer la sortie', del_event_btn:'Supprimer la sortie',
+  notifs_title:'Notifications', notifs_new:'nouveau(x)', notifs_read_all:'Tout lu', notifs_clear:'Effacer',
+  notifs_empty:'Aucune notification.', notifs_empty_sub:'Indiquez Je viens ou Peut-être pour recevoir les messages et mises à jour.',
+  my_profile:'Mon Profil', lang_lbl:'Langue',
+  f_max_spots:'Max. participants (optionnel)', f_max_ph:'Illimité', spots_left:'places libres', event_full:'Complet (liste d’attente)', waitlist_lbl:'Liste d’attente', btn_waitlist:'Liste d’attente', joined_waitlist:'Inscrit sur liste d’attente ⏳', promoted_toast:'Une place s’est libérée ! Vous participez 🎉',
+  offline_msg:'Mode hors-ligne — parcours, cartes et listes enregistrés restent accessibles.'
+ },
+ it: {
+  code:'it', locale:'it-IT', flag:'🇮🇹', name:'Italiano',
+  sport_wielrennen:'Ciclismo', sport_ski:'Sci/Snowboard', sport_hiken:'Trekking', sport_trip:'Viaggio',
+  nav_explore:'Esplora', nav_upcoming:'In programma', nav_history:'Storico', nav_new:'Nuovo',
+  sub_explore:'Uscite pubbliche nelle vicinanze',
+  sub_upcoming:'Uscite che organizzi o a cui partecipi',
+  sub_history:'Apri un’uscita passata per riprogrammarla.',
+  empty_explore:'Nessuna uscita pubblica.',
+  empty_sport:'Nessuna uscita pubblica per questo sport.',
+  empty_upcoming:'Nulla in programma.',
+  empty_history:'Nessuna uscita passata.',
+  empty_filter:'Nessuna uscita trovata per i filtri selezionati.',
+  search_ph:'Cerca titolo, zona, partenza…',
+  filter_gpx:'Con GPX', filter_carpool:'Posti auto', filter_reset:'Reset', clear_filters:'Azzera filtri',
+  lbl_sport:'Sport:', lbl_sort:'Ordina:', opt_all:'Tutti',
+  sort_date:'Data', sort_dist:'Distanza partenza', sort_length:'Lunghezza giro',
+  going_count:'partecipano', vis_private:'🔒 Privato', vis_public:'🌍 Pubblico',
+  tag_org:'👑 Organizzatore', tag_yes:'✅ Partecipa', tag_maybe:'🤔 Forse', tag_no:'❌ Assente',
+  login:'Accedi', profile:'Profilo', back:'Indietro', org_by:'Organizzato da', navigate:'Naviga',
+  wx_feels:'Percepita', wx_temp:'Temperatura', wx_gusts:'Raffiche', wx_wind:'Vento', wx_rain:'Pioggia',
+  wx_unavail:'Meteo non disponibile (data troppo lontana o luogo mancante)',
+  sec_info:'Info percorso', sec_route:'Percorso', sec_who:'Chi partecipa?', sec_carpool:'Car pooling', sec_gear:'Chi porta cosa?', sec_chat:'Chat',
+  stat_dist:'Distanza', stat_gain:'Dislivello +', stat_max:'Quota max',
+  elev_title:'Profilo altimetrico', elev_hint:'Scorri sul grafico per km, quota & %',
+  climbs_title:'Salite categorizzate', climbs_tap:'Tocca per ingrandire', climb_word:'Salita',
+  c_len:'Lunghezza', c_avg:'Media', c_max:'Max.',
+  share_nav:'Invia a Wahoo/Garmin', dl_gpx:'Scarica GPX',
+  logged_in_as:'Accesso effettuato come', name_ph:'Il tuo nome (nessun account richiesto)',
+  btn_yes:'Partecipo', btn_maybe:'Forse', btn_no:'Non posso',
+  grp_yes:'Partecipanti', grp_maybe:'Forse', grp_no:'Assenti',
+  spots:'posti', rack:'portabici', free:'liberi', full:'pieno',
+  leave_car:'Scendi', join_car:'+ Sali', del_car:'Rimuovi la mia auto', no_cars:'Nessuna auto. Guidi tu?',
+  i_drive:'Guido io con la mia auto', seats_lbl:'Posti', add_car:'+ Auto',
+  i_bring:'Porto io', claimed:'assegnati', new_gear_ph:'Aggiungi oggetto…',
+  no_msgs:'Nessun messaggio.', chat_ph:'Scrivi un messaggio…',
+  wa_share:'Copia invito WhatsApp',
+  org_only:'Controlli organizzatore', edit:'Modifica', del:'Elimina', replan:'Riprogramma',
+  new_title:'Nuova uscita', edit_title:'Modifica uscita',
+  f_owner:'Il tuo nome (organizzatore)', f_type:'Tipo di attività', f_title:'Titolo', f_date:'Data', f_time:'Ora',
+  f_loc:'Luogo di partenza', f_vis:'Visibilità', f_vis_pub_sub:'Visibile in Esplora', f_vis_priv_sub:'Solo tramite link',
+  f_desc:'Descrizione / info percorso', f_gpx:'File GPX (opzionale)', f_gpx_up:'Carica .gpx', f_gpx_other:'Scegli un altro .gpx',
+  f_parts:'Sezioni (disattiva ciò che non serve)',
+  f_banner:'Banner intestazione', banner_sport:'Colore sport', banner_photo:'Foto personale', banner_none:'Nessun banner', banner_upload:'Scegli foto banner', banner_change:'Cambia foto banner', banner_remove:'Rimuovi foto', f_gear_list:'Attrezzatura (un elemento per riga)',
+  tpl_btn:'Modello', btn_save:'Salva', btn_create:'Crea uscita', del_event_btn:'Elimina uscita',
+  notifs_title:'Notifiche', notifs_new:'nuove', notifs_read_all:'Segna tutte lette', notifs_clear:'Cancella notifiche',
+  notifs_empty:'Nessuna notifica.', notifs_empty_sub:'Seleziona Partecipo o Forse per ricevere avvisi su chat e modifiche.',
+  my_profile:'Il mio Profilo', lang_lbl:'Lingua',
+  f_max_spots:'Max partecipanti (opzionale)', f_max_ph:'Illimitato', spots_left:'posti liberi', event_full:'Completo (lista d’attesa)', waitlist_lbl:'Lista d’attesa', btn_waitlist:'Lista d’attesa', joined_waitlist:'Aggiunto alla lista d’attesa ⏳', promoted_toast:'Si è liberato un posto! Ora partecipi 🎉',
+  offline_msg:'Modalità offline — percorsi, mappe e liste salvate restano disponibili.'
+ }
+};
+
+let curLang = localStorage.getItem('sp_lang') || 'nl';
+if(!LANGS[curLang]) curLang = 'nl';
+const L = k => (LANGS[curLang] && LANGS[curLang][k]) || LANGS.nl[k] || k;
+const curLocale = () => (LANGS[curLang] && LANGS[curLang].locale) || 'nl-BE';
+
+function setLang(code){
+ if(!LANGS[code])return;
+ curLang=code;
+ localStorage.setItem('sp_lang',code);
+ document.documentElement.lang=code;
+ if(draft&&!draft.editId&&!draft.gearCustom){
+  draft.gear=getGearTemplate(draft.type);
+ }
+}
+
+const GEAR_TEMPLATES_I18N = {
+ nl: {
+  wielrennen: 'Helm\nReservebanden & pomp\nEHBO-setje\nBidons & sportvoeding\nWindstopper / regenjasje',
+  ski: 'Lawinepieper, sonde & schep\nStijgvellen / ski’s & stokken\nHelm & skibril (+ reserve-lens)\nEHBO-set & reddingsdeken\nThermos & snacks\nSkipas / ID',
+  hiken: 'Hoofdlamp\nWaterfilter / 2L water\nRegenjas & warme laag\nEHBO-set & reddingsdeken\nPowerbank & laadkabel\nZonnebrand & pet',
+  trip: 'Slaapzak & matje\nHoofdlamp\nToiletgerief & handdoek\nPowerbank & opladers\nEHBO-setje\nSnacks & drinken voor onderweg'
+ },
+ en: {
+  wielrennen: 'Helmet\nSpare tubes & pump\nFirst-aid kit\nBottles & nutrition\nWindproof / rain jacket',
+  ski: 'Avalanche transceiver, probe & shovel\nSkins / skis & poles\nHelmet & goggles (+ spare lens)\nFirst-aid kit & rescue blanket\nThermos & snacks\nSki pass / ID',
+  hiken: 'Headlamp\nWater filter / 2L water\nRain jacket & warm layer\nFirst-aid kit & rescue blanket\nPower bank & cable\nSunscreen & cap',
+  trip: 'Sleeping bag & pad\nHeadlamp\nToiletries & towel\nPower bank & chargers\nFirst-aid kit\nSnacks & drinks for the road'
+ },
+ fr: {
+  wielrennen: 'Casque\nChambres à air & pompe\nTrousse de secours\nBidons & ravitaillement\nCoupe-vent / veste pluie',
+  ski: 'DVA, sonde & pelle\nPeaux / skis & bâtons\nCasque & masque (+ écran rechange)\nTrousse secours & couverture survie\nThermos & encas\nForfait / pièce d’identité',
+  hiken: 'Lampe frontale\nFiltre à eau / 2L d’eau\nVeste pluie & couche chaude\nTrousse secours & couverture survie\nBatterie externe & câble\nCrème solaire & casquette',
+  trip: 'Sac de couchage & matelas\nLampe frontale\nTrousse de toilette & serviette\nBatterie externe & chargeurs\nTrousse de secours\nEncas & boissons'
+ },
+ it: {
+  wielrennen: 'Casco\nCamere d’aria & pompa\nKit primo soccorso\nBorracce & gel/barrette\nAntivento / mantellina',
+  ski: 'ARTVA, sonda & pala\nPelli / sci & bastoncini\nCasco & maschera (+ lente ricambio)\nKit soccorso & telo termico\nThermos & snack\nSkipass / documento',
+  hiken: 'Lampada frontale\nFiltro acqua / 2L acqua\nGiacca antipioggia & strato termico\nKit soccorso & telo termico\nPower bank & cavo\nCrema solare & cappellino',
+  trip: 'Sacco a pelo & materassino\nLampada frontale\nBeauty case & asciugamano\nPower bank & caricatori\nKit primo soccorso\nSnack e bevande'
+ }
+};
+const getGearTemplate = type => (GEAR_TEMPLATES_I18N[curLang] && GEAR_TEMPLATES_I18N[curLang][type]) || GEAR_TEMPLATES_I18N.nl[type] || GEAR_TEMPLATES_I18N.nl.wielrennen;
+
+const T={
+ wielrennen:{icon:'bike',emoji:'🚴',bg:'from-orange-500 to-amber-400'},
+ ski:{icon:'mountain-snow',emoji:'🎿',bg:'from-sky-600 to-cyan-400'},
+ hiken:{icon:'footprints',emoji:'🥾',bg:'from-emerald-600 to-lime-500'},
+ trip:{icon:'tent',emoji:'🏕️',bg:'from-violet-600 to-fuchsia-500'}
+};
+const sportLabel = k => L('sport_'+(T[k]?k:'wielrennen'));
+
+/* ---------- Offline-ondersteuning, Cache & PWA Installatie ---------- */
+let isOffline=!navigator.onLine;
+let deferredInstallPrompt=null;
+const offlineBanner=()=>isOffline?`<div class="text-xs text-slate-900 bg-amber-300/95 border border-amber-400 rounded-xl px-3 py-2 mt-3 flex items-center gap-2 font-bold shadow-xs">${ic('wifi-off','w-4 h-4 shrink-0')}<span>${esc(L('offline_msg'))}</span></div>`:'';
+
+window.addEventListener('online',()=>{isOffline=false;toast('Online 🔄');loadEvents().then(render)});
+window.addEventListener('offline',()=>{isOffline=true;toast('Offline 📡',3500);render()});
+window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferredInstallPrompt=e;render()});
+
+async function registerOfflineCache(){
+ if(!('serviceWorker' in navigator))return;
+ const swCode=`
+  const CACHE='squadplan-offline-v2';
+  self.addEventListener('install',e=>self.skipWaiting());
+  self.addEventListener('activate',e=>e.waitUntil(self.clients.claim()));
+  self.addEventListener('fetch',e=>{
+   if(e.request.method!=='GET')return;
+   const u=e.request.url;
+   if(u.includes('supabase.co')||u.includes('open-meteo.com'))return;
+   e.respondWith(
+    caches.open(CACHE).then(async cache=>{
+     const cached=await cache.match(e.request);
+     const net=fetch(e.request).then(res=>{if(res&&res.ok)cache.put(e.request,res.clone());return res}).catch(()=>null);
+     return cached||net;
+    })
+   );
+  });
+ `;
+ try{
+  const swBlob=new Blob([swCode],{type:'application/javascript'});
+  const swUrl=URL.createObjectURL(swBlob);
+  await navigator.serviceWorker.register(swUrl);
+ }catch(e){}
+}
+
+
+function normalizeWaitlist(e){
+ if(!e||!Array.isArray(e.rsvp))return;
+ const max=parseInt(e.maxSpots,10);
+ if(!max||max<=0)return;
+ let goingCount=e.rsvp.filter(r=>r.s==='ja').length;
+ // Als er plek vrij is, schuif de eerstvolgende op de wachtlijst door naar 'ja'
+ while(goingCount<max){
+  const nextWait=e.rsvp.find(r=>r.s==='wachtlijst');
+  if(!nextWait)break;
+  nextWait.s='ja';
+  goingCount++;
+  if(nextWait.uid===currentActorId()||nextWait.name.toLowerCase()===currentActorName().toLowerCase()){
+   toast(L('promoted_toast'),3500);
+  }
+ }
+}
+
+/* ---------- GPX, Klim-detectie & Categorisatie (FIETS-index + Tour Cat) ---------- */
+const hav=(a,b)=>{const R=6371000,r=Math.PI/180,dl=(b[0]-a[0])*r,dn=(b[1]-a[1])*r;const x=Math.sin(dl/2)**2+Math.cos(a[0]*r)*Math.cos(b[0]*r)*Math.sin(dn/2)**2;return 2*R*Math.asin(Math.sqrt(x))};
+
+function detectClimbs(pts){
+ if(!pts||pts.length<4)return[];
+ const sm=pts.map((p,i)=>{
+  const w=[pts[i-1]?.[2],p[2],pts[i+1]?.[2]].filter(v=>v!=null&&isFinite(v));
+  return w.reduce((a,b)=>a+b,0)/w.length;
+ });
+
+ const raw=[];
+ let start=0,peak=0,flatDist=0;
+ for(let i=1;i<pts.length;i++){
+  const dKm=(pts[i][3]-pts[i-1][3]);
+  const dz=sm[i]-sm[i-1];
+  if(dz>=0){
+   if(sm[i]>sm[peak]){peak=i;flatDist=0;}
+   else flatDist+=dKm;
+  }else{
+   flatDist+=dKm;
+   if(flatDist>0.35||sm[peak]-sm[i]>25){
+    if(peak>start)raw.push([start,peak]);
+    start=i;peak=i;flatDist=0;
+   }
+  }
+ }
+ if(peak>start)raw.push([start,peak]);
+
+ const climbs=[];
+ for(let [s,e] of raw){
+  while(s<e-1){
+   const dM=(pts[s+1][3]-pts[s][3])*1000;
+   const g=dM>0?((sm[s+1]-sm[s])/dM)*100:0;
+   if(g<2.5)s++;else break;
+  }
+  while(e>s+1){
+   const dM=(pts[e][3]-pts[e-1][3])*1000;
+   const g=dM>0?((sm[e]-sm[e-1])/dM)*100:0;
+   if(g<2.0)e--;else break;
+  }
+  const lenKm=pts[e][3]-pts[s][3];
+  const gain=Math.round(sm[e]-sm[s]);
+  if(lenKm<0.4||gain<30)continue;
+
+  const avgGrade=(gain/(lenKm*1000))*100;
+  if(avgGrade<2.5)continue;
+
+  let maxGrade=avgGrade;
+  for(let k=s;k<e;k++){
+   let m=k+1;
+   while(m<e&&(pts[m][3]-pts[k][3])<0.15)m++;
+   const dM=(pts[m][3]-pts[k][3])*1000;
+   if(dM>=40){
+    const g=((sm[m]-sm[k])/dM)*100;
+    if(g>maxGrade&&g<35)maxGrade=g;
+   }
+  }
+
+  const topM=Math.round(sm[e]);
+  const fiets=+( (gain*gain)/(10*(lenKm*1000)) + (topM>1000?(topM-1000)/1000:0) ).toFixed(1);
+
+  const score=(lenKm*1000)*avgGrade;
+  let cat='4',catBg='bg-emerald-600 text-white';
+  if(score>=80000||fiets>=7.5){cat='HC';catBg='bg-slate-900 text-white';}
+  else if(score>=45000||fiets>=4.5){cat='1';catBg='bg-rose-600 text-white';}
+  else if(score>=22000||fiets>=2.5){cat='2';catBg='bg-orange-500 text-white';}
+  else if(score>=9000||fiets>=1.2){cat='3';catBg='bg-amber-500 text-white';}
+
+  climbs.push({
+   startIdx:s,endIdx:e,
+   startKm:+pts[s][3].toFixed(1),
+   endKm:+pts[e][3].toFixed(1),
+   lenKm:+lenKm.toFixed(1),
+   gain,
+   avgGrade:+avgGrade.toFixed(1),
+   maxGrade:+maxGrade.toFixed(1),
+   topM,
+   topLat:pts[e][0],
+   topLon:pts[e][1],
+   fiets,
+   cat,
+   catBg
+  });
+ }
+ return climbs;
+}
+
+function stats(pts){
+ let d=0,g=0,mn=1e9,mx=-1e9;
+ const enriched=pts.map((p,i)=>{
+  const ele=isFinite(p[2])?+p[2]:0;
+  mn=Math.min(mn,ele);mx=Math.max(mx,ele);
+  if(i){
+   const seg=hav(pts[i-1],p);
+   d+=seg;
+   const dz=ele-(isFinite(pts[i-1][2])?+pts[i-1][2]:0);
+   if(dz>0)g+=dz;
+  }
+  return[+p[0],+p[1],ele,d/1000];
+ });
+ const k=Math.ceil(enriched.length/240);
+ const sampled=k>1?enriched.filter((_,i)=>i%k===0||i===enriched.length-1):enriched;
+ const climbs=detectClimbs(sampled);
+ return{pts:sampled,dist:d/1000,gain:Math.round(g),min:Math.round(mn),max:Math.round(mx),climbs};
+}
+
+function parseGPX(txt){
+ const x=new DOMParser().parseFromString(txt,'application/xml');
+ let n=[...x.getElementsByTagName('trkpt')];
+ if(!n.length)n=[...x.getElementsByTagName('rtept')];
+ const pts=n.map(e=>{
+  const el=e.getElementsByTagName('ele')[0];
+  return[+e.getAttribute('lat'),+e.getAttribute('lon'),el?+el.textContent:0];
+ }).filter(p=>isFinite(p[0])&&isFinite(p[1]));
+ if(pts.length<2)throw new Error('GPX error');
+ return stats(pts);
+}
+
+const up=[[45.2917,6.8667,1400],[45.2870,6.8760,1480],[45.2830,6.8870,1620],[45.2800,6.8940,1750],[45.2740,6.8990,1850],[45.2690,6.9060,1950],[45.2640,6.9130,2010],[45.2580,6.9100,2060],[45.2506,6.9086,2081],[45.2500,6.9200,2070],[45.2440,6.9300,2060]];
+const demoRoute=stats(up.concat(up.slice(0,-1).reverse().map(p=>[p[0]+.002,p[1]-.002,p[2]])));
+
+/* ---------- GPX export ---------- */
+function toGPX(g,title){return '<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="SquadPlan" xmlns="http://www.topografix.com/GPX/1/1"><trk><name>'+esc(title)+'</name><trkseg>'+g.pts.map(p=>'<trkpt lat="'+p[0].toFixed(6)+'" lon="'+p[1].toFixed(6)+'"><ele>'+p[2].toFixed(1)+'</ele></trkpt>').join('')+'</trkseg></trk></gpx>'}
+const gpxName=t=>((t||'route').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'route')+'.gpx';
+async function shareGPX(){const e=S.ev;if(!e.gpx)return;
+ try{const f=new File([toGPX(e.gpx,e.title)],gpxName(e.title),{type:'application/gpx+xml'});
+  if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f],title:e.title});return}}
+ catch(x){if(x&&x.name==='AbortError')return}
+ dlGPX()}
+function dlGPX(){const e=S.ev;if(!e.gpx)return;const xml=toGPX(e.gpx,e.title),name=gpxName(e.title);
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([xml],{type:'application/gpx+xml'}));a.download=name;a.click();toast('GPX ✅')}
+
+/* ---------- Live Weer via Open-Meteo (incl. Geocoding & Uur-model) ---------- */
+const wxCache={};
+
+async function geocodeLoc(loc){
+ const raw=String(loc||'').trim();
+ if(!raw||raw==='—'||raw.toLowerCase()==='nog te bepalen')return null;
+
+ // Bouw slimme zoekvarianten: volledige tekst zonder haakjes, stuk vóór komma, en laatste deel na komma (vaak stadsnaam)
+ const noParens=raw.split('(')[0].trim();
+ const candidates=[...new Set([
+  noParens,
+  noParens.split(',')[0].trim(),
+  noParens.includes(',')?noParens.split(',').pop().trim():''
+ ].filter(s=>s.length>=2))];
+
+ // 1. Probeer Open-Meteo Geocoding
+ for(const cand of candidates){
+  try{
+   const res=await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(cand)}&count=1&language=${curLang}&format=json`);
+   const d=await res.json();
+   if(d.results&&d.results.length)return{lat:d.results[0].latitude,lon:d.results[0].longitude};
+  }catch(x){}
+ }
+
+ // 2. Fallback: OpenStreetMap Nominatim (kent ook adressen, parkings, cols en gehuchten)
+ try{
+  const res=await fetch(`https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(noParens)}&format=json&limit=1`,{
+   headers:{'Accept-Language':curLang}
+  });
+  const d=await res.json();
+  if(Array.isArray(d)&&d.length)return{lat:+d[0].lat,lon:+d[0].lon};
+ }catch(x){}
+
+ return null;
+}
+
+async function fetchWeather(e){
+ if(!e||e.date<today())return null;
+ if((e.lat==null||e.lon==null)&&e.loc){
+  const g=await geocodeLoc(e.loc);
+  if(g){e.lat=g.lat;e.lon=g.lon;saveEvent(e);}
+ }
+ if(e.lat==null||e.lon==null)return null;
+
+ const key=`${e.id}_${e.date}_${e.time||'09:00'}`;
+ if(wxCache[key])return wxCache[key];
+
+ try{
+  const url=`https://api.open-meteo.com/v1/forecast?latitude=${e.lat}&longitude=${e.lon}&hourly=temperature_2m,apparent_temperature,precipitation_probability,windspeed_10m,windgusts_10m,weathercode&models=best_match&timezone=auto&start_date=${e.date}&end_date=${e.date}`;
+  const res=await fetch(url);
+  if(!res.ok)return null;
+  const d=await res.json();
+  if(!d.hourly||!d.hourly.time||!d.hourly.time.length)return null;
+
+  const targetHour=parseInt((e.time||'09:00').split(':')[0],10)||9;
+  const idx=Math.min(targetHour,d.hourly.time.length-1);
+
+  const code=d.hourly.weathercode[idx];
+  let icon='sun';
+  if(code>=71)icon='snowflake';
+  else if(code>=51)icon='cloud-rain';
+  else if(code>=2)icon='cloud-sun';
+
+  const out={
+   icon,
+   temp:Math.round(d.hourly.temperature_2m[idx]),
+   feels:Math.round(d.hourly.apparent_temperature[idx]),
+   wind:Math.round(d.hourly.windspeed_10m[idx]),
+   gusts:Math.round(d.hourly.windgusts_10m[idx]),
+   rain:d.hourly.precipitation_probability[idx]??0,
+   hour:d.hourly.time[idx].slice(11,16),
+   live:true
+  };
+  wxCache[key]=out;
+  try{localStorage.setItem('sp_wx_'+key,JSON.stringify(out))}catch(x){}
+  return out;
+ }catch(x){
+  try{return JSON.parse(localStorage.getItem('sp_wx_'+key))||null}catch(y){return null}
+ }
+}
+
+/* ---------- State & Supabase Backend ---------- */
+let S={me:'',ev:null},EV=[],sb=null,user=null,guestId='',draft=null,maps=[],activeMap=null,hoverMarker=null,climbHighlight=null,geo=null,sortBy='date',filterSport='all',searchQ='',filterGpx=false,filterCarpool=false,msgs=[],rtChannel=null,wxData=null;
+const clean=o=>JSON.parse(JSON.stringify(o));
+const today=()=>new Date().toISOString().slice(0,10);
+const currentActorId=()=>user?user.id:guestId;
+const currentActorName=()=>(user?(user.user_metadata?.full_name||user.email?.split('@')[0]):'')||S.me.trim();
+const mine=e=>e.owner===currentActorId();
+const inv=e=>(e.rsvp||[]).find(r=>(r.uid&&r.uid===currentActorId())||r.name.toLowerCase()===currentActorName().toLowerCase());
+
+function fixG(g){try{if(!g)return null;let p=g.pts;if(typeof p==='string')p=JSON.parse(p);if(p&&!Array.isArray(p))p=Object.values(p);p=(p||[]).map(q=>Array.isArray(q)?q:Object.values(q||{})).filter(q=>q.length>=2);return p.length<2?null:stats(p)}catch(x){return null}}
+
+const seed=()=>({type:'wielrennen',title:'Zondagsrit Mont Cenis',date:'2027-06-20',time:'08:30',loc:'Lanslebourg-Mont-Cenis (parkeerplaats bij de kerk)',
+ desc:'Rustig klimmen naar de col (±2.080 m), koffie bij het meer en dezelfde weg terug. Tempo: groep blijft samen op de klim, regroeperen boven. Lunch in Lanslebourg.',
+ gpx:demoRoute,vis:'public',carpool:true,gearOn:true,lat:45.2917,lon:6.8667,
+ rsvp:[{uid:'demo1',name:'Sanne',s:'ja'},{uid:'demo2',name:'Jeroen',s:'ja'},{uid:'demo3',name:'Mila',s:'misschien'},{uid:'demo4',name:'Tim',s:'nee'}],
+ cars:[{id:uid(),driverUid:'demo2',driver:'Jeroen',seats:3,rack:true,riders:[{uid:'demo1',name:'Sanne'}]}],
+ gear:[{id:uid(),text:'Reservebanden & pomp',by:'Jeroen',byUid:'demo2'},{id:uid(),text:'EHBO-setje',by:'',byUid:''},{id:uid(),text:'Bidons + gels voor de groep',by:'Sanne',byUid:'demo1'},{id:uid(),text:'Regenjasjes (voor de afdaling)',by:'',byUid:''},{id:uid(),text:'Zonnebrand',by:'',byUid:''}],
+ chat:[]});
+
+const mkDemo=()=>{const b=clean(seed()),o={owner:currentActorId(),ownerName:currentActorName()||'Jij'};return[{...b,...o,id:uid()},{...clean(b),...o,id:uid(),title:'Herfstrit rond Mont Cenis',date:'2026-10-11',rsvp:b.rsvp.slice(0,3)}]};
+
+function getSbCreds(){
+ const url=localStorage.getItem('sp_sb_url')||DEFAULT_SB_URL;
+ const key=localStorage.getItem('sp_sb_key')||DEFAULT_SB_KEY;
+ if(url&&key&&url.startsWith('http')&&!url.includes('YOUR_'))return{url,key};
+ return null;
+}
+
+async function initSupabase(){
+ const creds=getSbCreds();
+ if(!creds||!window.supabase){sb=null;return false}
+ try{
+  sb=window.supabase.createClient(creds.url,creds.key);
+  const {data:{session}}=await sb.auth.getSession();
+  user=session?.user||null;
+  if(user&&currentActorName()){S.me=currentActorName();localStorage.setItem('sp_me',S.me)}
+  sb.auth.onAuthStateChange((_ev,sess)=>{
+   user=sess?.user||null;
+   if(user&&currentActorName()){S.me=currentActorName();localStorage.setItem('sp_me',S.me)}
+   loadNotifs();
+   render();
+  });
+  startGlobalRealtime();
+  return true;
+ }catch(x){console.error(x);sb=null;return false}
+}
+
+async function loadEvents(){
+ if(sb&&navigator.onLine){
+  try{
+   const {data,error}=await sb.from('events').select('*').order('date',{ascending:true});
+   if(!error&&data){
+    EV=data.map(row=>({...row.data,id:row.id,owner:row.owner,ownerName:row.owner_name,vis:row.vis,date:row.date}));
+    saveLocal();
+    return;
+   }
+  }catch(x){}
+ }
+ try{EV=JSON.parse(localStorage.getItem('squadplan2'))}catch(x){}
+ if(!Array.isArray(EV)||!EV.length){EV=mkDemo();saveLocal()}
+}
+
+function saveLocal(){try{localStorage.setItem('squadplan2',JSON.stringify(EV))}catch(x){}}
+
+async function saveEvent(e){
+ if(!e)return;
+ saveLocal();
+ if(sb){
+  const payload={id:e.id,owner:e.owner,owner_name:e.ownerName,vis:e.vis||'public',date:e.date,data:clean(e)};
+  const {error}=await sb.from('events').upsert(payload);
+  if(error)toast('Sync error: '+error.message);
+ }
+}
+
+async function deleteEvent(id){
+ EV=EV.filter(x=>x.id!==id);
+ saveLocal();
+ if(sb){
+  const {error}=await sb.from('events').delete().eq('id',id);
+  if(error){
+   toast('Error: '+error.message, 4500);
+   await loadEvents();
+   return false;
+  }
+ }
+ return true;
+}
+
+let globalRtChannel=null;
+function summarizeEventChange(oldE,newE){
+ if(!oldE)return'Event updated';
+ const diffs=[];
+ if(oldE.date!==newE.date)diffs.push(fmtShort(newE.date));
+ if(oldE.time!==newE.time)diffs.push(newE.time);
+ if(oldE.loc!==newE.loc)diffs.push(newE.loc);
+ if(oldE.title!==newE.title)diffs.push('"'+newE.title+'"');
+ if(oldE.desc!==newE.desc)diffs.push('info');
+ if(Boolean(oldE.gpx)!==Boolean(newE.gpx)||(oldE.gpx&&newE.gpx&&oldE.gpx.dist!==newE.gpx.dist))diffs.push('GPX');
+ return diffs.length?('Update: '+diffs.join(', ')):'Event updated';
+}
+
+function startGlobalRealtime(){
+ if(globalRtChannel){sb?.removeChannel(globalRtChannel);globalRtChannel=null}
+ if(!sb)return;
+ globalRtChannel=sb.channel('global-squadplan-notifs')
+  .on('postgres_changes',{event:'UPDATE',schema:'public',table:'events'},payload=>{
+   if(!payload.new||!payload.new.data)return;
+   const updated={...payload.new.data,id:payload.new.id,owner:payload.new.owner,ownerName:payload.new.owner_name,vis:payload.new.vis,date:payload.new.date};
+   const idx=EV.findIndex(x=>x.id===updated.id);
+   const oldE=idx>=0?EV[idx]:null;
+   if(idx>=0)EV[idx]=updated;else EV.push(updated);
+   saveLocal();
+
+   if(isFollowingEvent(updated)&&!mine(updated)){
+    const orgChanged=oldE&&(
+     oldE.title!==updated.title||oldE.date!==updated.date||oldE.time!==updated.time||
+     oldE.loc!==updated.loc||oldE.desc!==updated.desc||
+     (oldE.carpool!==false)!==(updated.carpool!==false)||(oldE.gearOn!==false)!==(updated.gearOn!==false)||
+     Boolean(oldE.gpx)!==Boolean(updated.gpx)||(oldE.gpx&&updated.gpx&&oldE.gpx.dist!==updated.gpx.dist)
+    );
+    if(orgChanged){
+     addNotif(updated.id,updated.title,'update',summarizeEventChange(oldE,updated));
+    }
+   }
+
+   if(S.ev&&S.ev.id===updated.id&&!/INPUT|TEXTAREA/.test(document.activeElement.tagName)){
+    S.ev=updated;render();
+   }
+  })
+  .on('postgres_changes',{event:'DELETE',schema:'public',table:'events'},payload=>{
+   const delId=payload.old&&payload.old.id;
+   if(!delId)return;
+   const oldE=EV.find(x=>x.id===delId);
+   if(oldE&&isFollowingEvent(oldE)&&!mine(oldE)){
+    addNotif(delId,oldE.title,'update','Event cancelled');
+   }
+   EV=EV.filter(x=>x.id!==delId);
+   saveLocal();
+   if(S.ev&&S.ev.id===delId){S.ev=null;location.hash='explore'}
+  })
+  .on('postgres_changes',{event:'INSERT',schema:'public',table:'messages'},payload=>{
+   const p=payload.new;
+   if(!p)return;
+   const evObj=EV.find(x=>x.id===p.event_id);
+   const isOwnMsg=(p.uid&&p.uid===currentActorId())||(p.name&&p.name.toLowerCase()===currentActorName().toLowerCase());
+
+   if(S.ev&&S.ev.id===p.event_id){
+    if(!msgs.some(m=>m.id===p.id)){
+     const idx=msgs.findIndex(m=>m._pending&&m.uid===p.uid&&m.text===p.text);
+     if(idx>=0)msgs[idx]=p;else msgs.push(p);
+     paintChat();
+    }
+   }
+
+   if(evObj&&isFollowingEvent(evObj)&&!isOwnMsg){
+    const preview=p.text.length>60?p.text.slice(0,57)+'…':p.text;
+    addNotif(evObj.id,evObj.title,'chat',`${p.name}: "${preview}"`);
+   }
+  })
+  .subscribe();
+}
+
+function subscribeRealtime(eventId){
+ if(rtChannel){sb?.removeChannel(rtChannel);rtChannel=null}
+ if(!sb||!eventId)return;
+ rtChannel=sb.channel('event-'+eventId)
+  .on('postgres_changes',{event:'*',schema:'public',table:'events',filter:`id=eq.${eventId}`},payload=>{
+   if(payload.eventType==='DELETE'){
+    EV=EV.filter(x=>x.id!==eventId);
+    saveLocal();
+    if(S.ev&&S.ev.id===eventId){S.ev=null;location.hash='explore'}
+    return;
+   }
+   if(payload.new&&payload.new.data){
+    const updated={...payload.new.data,id:payload.new.id,owner:payload.new.owner,ownerName:payload.new.owner_name,vis:payload.new.vis,date:payload.new.date};
+    const idx=EV.findIndex(x=>x.id===updated.id);
+    if(idx>=0)EV[idx]=updated;else EV.push(updated);
+    if(S.ev&&S.ev.id===updated.id&&!/INPUT|TEXTAREA/.test(document.activeElement.tagName)){S.ev=updated;render()}
+   }
+  })
+  .on('postgres_changes',{event:'INSERT',schema:'public',table:'messages',filter:`event_id=eq.${eventId}`},payload=>{
+   if(payload.new){
+    const p=payload.new;
+    if(!msgs.some(m=>m.id===p.id)){
+     const idx=msgs.findIndex(m=>m._pending&&m.uid===p.uid&&m.text===p.text);
+     if(idx>=0)msgs[idx]=p;else msgs.push(p);
+     paintChat();
+    }
+   }
+  })
+  .subscribe();
+}
+
+async function boot(){
+ document.documentElement.lang=curLang;
+ registerOfflineCache();
+ guestId=localStorage.getItem('sp_guest_id')||('guest_'+uid());
+ localStorage.setItem('sp_guest_id',guestId);
+ S.me=localStorage.getItem('sp_me')||'';
+ await initSupabase();
+ loadNotifs();
+ await loadEvents();
+ render();
+}
+
+/* ---------- Locatie voor Afstand-sortering ---------- */
+async function resolveUserLocation(){
+ toast('📍...', 1500);
+ const getBrowserGeo=()=>new Promise((res,rej)=>{
+  if(!navigator.geolocation)return rej();
+  navigator.geolocation.getCurrentPosition(p=>res({lat:p.coords.latitude,lon:p.coords.longitude,src:'gps'}),rej,{timeout:6000,maximumAge:300000});
+ });
+ try{
+  geo=await getBrowserGeo();
+  return true;
+ }catch(x){
+  try{
+   const r=await fetch('https://ipapi.co/json/');
+   const d=await r.json();
+   if(d&&isFinite(d.latitude)&&isFinite(d.longitude)){
+    geo={lat:+d.latitude,lon:+d.longitude,src:'ip'};
+    toast((d.city||'IP')+' 📍');
+    return true;
+   }
+  }catch(y){}
+ }
+ toast('📍 unavailable');
+ return false;
+}
+
+/* ---------- Meldingen ---------- */
+let NOTIFS=[];
+const notifKey=()=>'sp_notifs_'+(currentActorId()||'local');
+function loadNotifs(){try{NOTIFS=JSON.parse(localStorage.getItem(notifKey()))||[]}catch(x){NOTIFS=[]}}
+function saveNotifs(){try{localStorage.setItem(notifKey(),JSON.stringify(NOTIFS.slice(0,50)))}catch(x){}}
+const unreadCount=()=>NOTIFS.filter(n=>!n.read).length;
+
+function isFollowingEvent(e){
+ if(!e)return false;
+ if(mine(e))return true;
+ const r=inv(e);
+ return !!(r&&(r.s==='ja'||r.s==='misschien'));
+}
+
+function addNotif(evId,evTitle,kind,text){
+ loadNotifs();
+ const item={id:uid(),evId,evTitle,kind,text,t:Date.now(),read:false};
+ NOTIFS.unshift(item);
+ saveNotifs();
+ updateBellBadges();
+ toast('🔔 '+evTitle+': '+text, 3500);
+}
+
+function updateBellBadges(){
+ const n=unreadCount();
+ document.querySelectorAll('[data-bell-badge]').forEach(el=>{
+  el.textContent=n>9?'9+':n;
+  el.classList.toggle('hidden',n===0);
+ });
+}
+
+function openNotifsModal(){
+ loadNotifs();
+ const m=$('#modal');m.classList.remove('hidden');m.classList.add('flex');
+ const fmtAgo=ts=>{
+  const s=Math.max(1,Math.floor((Date.now()-ts)/1000));
+  if(s<60)return'1m';
+  if(s<3600)return Math.floor(s/60)+'m';
+  if(s<86400)return Math.floor(s/3600)+'h';
+  return new Date(ts).toLocaleDateString(curLocale(),{day:'numeric',month:'short'});
+ };
+ m.innerHTML=`<div class="bg-white rounded-3xl max-w-md w-full p-5 shadow-2xl relative max-h-[85vh] flex flex-col border border-slate-200/60">
+  <div class="flex items-center justify-between border-b border-slate-200 pb-3 mb-3">
+   <h3 class="font-extrabold text-lg flex items-center gap-2">${ic('bell','w-5 h-5 text-orange-500')}${esc(L('notifs_title'))} ${unreadCount()?`<span class="text-xs bg-orange-500 text-white px-2 py-0.5 rounded-full">${unreadCount()} ${esc(L('notifs_new'))}</span>`:''}</h3>
+   <div class="flex items-center gap-2">
+    ${NOTIFS.length?`<button data-act="readallnotifs" class="text-xs font-bold text-slate-500 hover:text-slate-800 px-2 py-1">${esc(L('notifs_read_all'))}</button>`:''}
+    <button data-act="closemodal" class="w-8 h-8 rounded-full bg-slate-100 flex items-center justify-center">${ic('x','w-4 h-4')}</button>
+   </div>
+  </div>
+  <div class="overflow-y-auto space-y-2 flex-1 pr-0.5">
+   ${NOTIFS.length?NOTIFS.map(n=>`
+    <button data-act="opennotif" data-nid="${n.id}" data-evid="${n.evId}" class="w-full text-left p-3 rounded-2xl border transition flex items-start gap-2.5 ${n.read?'bg-slate-50 border-slate-200/70 opacity-75':'bg-orange-50/70 border-orange-200 shadow-xs'}">
+     <div class="w-8 h-8 rounded-xl shrink-0 flex items-center justify-center ${n.kind==='chat'?'bg-orange-500 text-white':'bg-emerald-600 text-white'}">${ic(n.kind==='chat'?'message-circle':'sparkles','w-4 h-4')}</div>
+     <div class="flex-1 min-w-0">
+      <div class="flex items-center justify-between gap-2">
+       <span class="font-extrabold text-xs text-slate-900 truncate">${esc(n.evTitle)}</span>
+       <span class="text-[10px] text-slate-400 shrink-0">${fmtAgo(n.t)}</span>
+      </div>
+      <div class="text-xs text-slate-700 mt-0.5 leading-snug">${esc(n.text)}</div>
+     </div>
+     ${n.read?'':'<span class="w-2 h-2 rounded-full bg-orange-500 shrink-0 mt-1.5"></span>'}
+    </button>
+   `).join(''):`<div class="text-center py-10 text-slate-400 text-sm">${esc(L('notifs_empty'))}<br><span class="text-xs">${esc(L('notifs_empty_sub'))}</span></div>`}
+  </div>
+  ${NOTIFS.length?`<button data-act="clearnotifs" class="mt-3 pt-2 border-t border-slate-100 text-xs font-bold text-slate-400 hover:text-rose-600 text-center w-full">${esc(L('notifs_clear'))}</button>`:''}
+ </div>`;
+ lucide.createIcons();
+}
+
+/* ---------- Profiel, Avatars & Initialen ---------- */
+
+// Verklein geüploade bannerfoto liggend/breed (max 960px breed) naar JPEG zodat hij vlot laadt & opslaat
+function compressBannerPhoto(file){
+ return new Promise((resolve,reject)=>{
+  const reader=new FileReader();
+  reader.onload=ev=>{
+   const img=new Image();
+   img.onload=()=>{
+    const maxW=960, maxH=540;
+    let w=img.width, h=img.height;
+    const ratio=Math.min(maxW/w, maxH/h, 1);
+    w=Math.max(1,Math.round(w*ratio));
+    h=Math.max(1,Math.round(h*ratio));
+    const canvas=document.createElement('canvas');
+    canvas.width=w;canvas.height=h;
+    const ctx=canvas.getContext('2d');
+    ctx.drawImage(img,0,0,w,h);
+    resolve(canvas.toDataURL('image/jpeg',0.80));
+   };
+   img.onerror=reject;
+   img.src=ev.target.result;
+  };
+  reader.onerror=reject;
+  reader.readAsDataURL(file);
+ });
+}
+
+function getInitials(name){
+ const parts=String(name||'').trim().split(/\s+/).filter(Boolean);
+ if(!parts.length)return'?';
+ if(parts.length===1)return parts[0].slice(0,2).toUpperCase();
+ return(parts[0][0]+parts[parts.length-1][0]).toUpperCase();
+}
+
+function getUserAvatar(){
+ if(user&&user.user_metadata&&user.user_metadata.avatar_url)return user.user_metadata.avatar_url;
+ try{return localStorage.getItem('sp_avatar_'+(currentActorId()||'local'))||''}catch(x){return''}
+}
+
+function avatarBadge(name,avatarUrl,sizeCls='w-7 h-7 text-[11px]'){
+ if(avatarUrl){
+  return`<img src="${esc(avatarUrl)}" alt="${esc(name)}" class="${sizeCls} rounded-full object-cover border border-white/60 shrink-0">`;
+ }
+ return`<span class="${sizeCls} rounded-full bg-slate-900 text-white font-black inline-flex items-center justify-center shrink-0 uppercase tracking-tighter">${esc(getInitials(name))}</span>`;
+}
+
+function compressAvatar(file){
+ return new Promise((resolve,reject)=>{
+  const reader=new FileReader();
+  reader.onload=ev=>{
+   const img=new Image();
+   img.onload=()=>{
+    const size=160;
+    const canvas=document.createElement('canvas');
+    canvas.width=size;canvas.height=size;
+    const ctx=canvas.getContext('2d');
+    const minSide=Math.min(img.width,img.height);
+    const sx=(img.width-minSide)/2,sy=(img.height-minSide)/2;
+    ctx.drawImage(img,sx,sy,minSide,minSide,0,0,size,size);
+    resolve(canvas.toDataURL('image/jpeg',0.82));
+   };
+   img.onerror=reject;
+   img.src=ev.target.result;
+  };
+  reader.onerror=reject;
+  reader.readAsDataURL(file);
+ });
+}
+
+function getUserBio(){
+ if(user&&user.user_metadata&&user.user_metadata.bio)return user.user_metadata.bio;
+ try{return localStorage.getItem('sp_bio_'+(currentActorId()||'local'))||''}catch(x){return''}
+}
+function getUserFavSport(){
+ if(user&&user.user_metadata&&user.user_metadata.fav_sport)return user.user_metadata.fav_sport;
+ try{return localStorage.getItem('sp_sport_'+(currentActorId()||'local'))||''}catch(x){return''}
+}
+
+function openMemberCard(name, avatar, bio, favSport, statusLabel){
+ const m=$('#modal');m.classList.remove('hidden');m.classList.add('flex');
+ const sp=favSport&&T[favSport]?T[favSport]:null;
+ m.innerHTML=`<div class="bg-white rounded-3xl max-w-xs w-full p-5 shadow-2xl relative text-center border border-slate-200/60">
+  <button data-act="closemodal" class="absolute top-3.5 right-3.5 w-8 h-8 rounded-full bg-slate-100 flex items-center justify-center">${ic('x','w-4 h-4')}</button>
+  <div class="flex flex-col items-center mt-1">
+   ${avatar
+     ?`<img src="${esc(avatar)}" alt="${esc(name)}" class="w-20 h-20 rounded-full object-cover border-4 border-orange-100 shadow">`
+     :`<div class="w-20 h-20 rounded-full bg-gradient-to-br from-orange-500 to-amber-400 text-white font-black text-2xl flex items-center justify-center border-4 border-orange-100 shadow">${esc(getInitials(name))}</div>`
+   }
+   <h3 class="font-black text-xl text-slate-900 mt-3">${esc(name)}</h3>
+   ${statusLabel?`<span class="mt-1 inline-block text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-600">${esc(statusLabel)}</span>`:''}
+   ${sp?`<div class="mt-2 inline-flex items-center gap-1.5 text-xs font-bold px-3 py-1 rounded-full bg-orange-50 text-orange-700 border border-orange-200/70">${sp.emoji} ${esc(sportLabel(favSport))}</div>`:''}
+   <div class="mt-3 w-full bg-slate-50 rounded-2xl p-3 border border-slate-200/70 text-xs text-slate-600 leading-relaxed">
+    ${bio?esc(bio):'<span class="italic text-slate-400">—</span>'}
+   </div>
+  </div>
+ </div>`;
+ lucide.createIcons();
+}
+
+/* ---------- Taal- & Weergave-modal (ook toegankelijk zonder account) ---------- */
+function openLangModal(){
+ const m=$('#modal');m.classList.remove('hidden');m.classList.add('flex');
+ m.innerHTML=`<div class="bg-white rounded-3xl max-w-sm w-full p-5 shadow-2xl relative border border-slate-200/60">
+  <button data-act="closemodal" class="absolute top-4 right-4 w-8 h-8 rounded-full bg-slate-100 flex items-center justify-center">${ic('x','w-4 h-4')}</button>
+  <h3 class="font-extrabold text-lg flex items-center gap-2 mb-3">${ic('globe','w-5 h-5 text-orange-500')}${esc(L('lang_lbl'))}</h3>
+  <div class="grid grid-cols-2 gap-2">
+   ${Object.values(LANGS).map(lg=>`
+    <button data-act="setlang" data-code="${lg.code}" class="py-2.5 px-3 rounded-xl border-2 text-sm font-bold flex items-center gap-2 transition ${curLang===lg.code?'border-orange-500 bg-orange-50 text-orange-700':'border-slate-200 hover:bg-slate-50'}">
+     <span class="text-base">${lg.flag}</span><span>${lg.name}</span>
+    </button>
+   `).join('')}
+  </div>
+ </div>`;
+ lucide.createIcons();
+}
+
+/* ---------- Auth Modal & Profiel ---------- */
+function openAuthModal(tab='login', bannerMsg='', prefillEmail=''){
+ const m=$('#modal');m.classList.remove('hidden');m.classList.add('flex');
+ const isConfigured=!!sb;
+
+ if(isConfigured&&user){
+  const name=currentActorName();
+  const av=getUserAvatar();
+  const meta=user.user_metadata||{};
+  const bio=meta.bio||'';
+  const favSport=meta.fav_sport||'wielrennen';
+  const organizedCount=EV.filter(e=>e.owner===user.id).length;
+  const joinedCount=EV.filter(e=>(e.rsvp||[]).some(r=>r.uid===user.id&&r.s==='ja')).length;
+  const totalKm=Math.round(EV.filter(e=>e.gpx&&(e.owner===user.id||(e.rsvp||[]).some(r=>r.uid===user.id&&r.s==='ja'))).reduce((a,e)=>a+(e.gpx.dist||0),0));
+
+  m.innerHTML=`<div class="bg-white rounded-3xl max-w-md w-full p-5 shadow-2xl relative max-h-[90vh] overflow-y-auto border border-slate-200/60">
+   <button data-act="closemodal" class="absolute top-4 right-4 w-8 h-8 rounded-full bg-slate-100 flex items-center justify-center">${ic('x','w-4 h-4')}</button>
+   <div class="border-b border-slate-200 pb-3 mb-4 pr-8">
+    <span class="px-3 py-1 rounded-xl text-xs font-extrabold bg-emerald-100 text-emerald-800 inline-flex items-center gap-1.5">${ic('user','w-3.5 h-3.5')}${esc(L('my_profile'))}</span>
+   </div>
+
+   <div class="flex flex-col items-center text-center">
+    <div class="relative group">
+     ${av
+       ?`<img id="prof-preview" src="${esc(av)}" class="w-20 h-20 rounded-full object-cover border-4 border-orange-100 shadow">`
+       :`<div id="prof-preview" class="w-20 h-20 rounded-full bg-gradient-to-br from-orange-500 to-amber-400 text-white font-black text-2xl flex items-center justify-center border-4 border-orange-100 shadow">${esc(getInitials(name))}</div>`
+     }
+     <label class="absolute -bottom-1 -right-1 w-8 h-8 rounded-full bg-slate-900 text-white flex items-center justify-center shadow cursor-pointer hover:bg-orange-500 transition">
+      ${ic('camera','w-4 h-4')}
+      <input id="prof-avatar-file" type="file" accept="image/*" class="hidden">
+     </label>
+    </div>
+    <div class="text-[11px] text-slate-400 mt-2">${esc(user.email)}</div>
+    ${av?`<button data-act="removeavatar" class="text-[11px] font-bold text-rose-500 hover:underline mt-0.5">× (${esc(getInitials(name))})</button>`:''}
+   </div>
+
+   <div class="grid grid-cols-3 gap-2 text-center my-4 bg-slate-50 rounded-2xl p-2.5 border border-slate-200/70">
+    <div><div class="font-black text-base">${organizedCount}</div><div class="text-[10px] text-slate-500 font-semibold">${esc(L('tag_org').replace('👑 ',''))}</div></div>
+    <div><div class="font-black text-base text-emerald-600">${joinedCount}</div><div class="text-[10px] text-slate-500 font-semibold">${esc(L('grp_yes'))}</div></div>
+    <div><div class="font-black text-base text-orange-500">${totalKm} km</div><div class="text-[10px] text-slate-500 font-semibold">${esc(L('stat_dist'))}</div></div>
+   </div>
+
+   <label class="block text-xs font-bold mb-1">${esc(L('f_owner'))}</label>
+   <input id="prof-name" value="${esc(name)}" class="w-full border-2 border-slate-200 focus:border-orange-400 outline-none rounded-xl px-3 py-2 text-sm mb-2.5">
+
+   <label class="block text-xs font-bold mb-1">${esc(L('lbl_sport'))}</label>
+   <select id="prof-sport" class="w-full border-2 border-slate-200 focus:border-orange-400 outline-none rounded-xl px-3 py-2 text-sm mb-2.5 bg-white">
+    ${Object.entries(T).map(([k,v])=>`<option value="${k}" ${favSport===k?'selected':''}>${v.emoji} ${esc(sportLabel(k))}</option>`).join('')}
+   </select>
+
+   <label class="block text-xs font-bold mb-1">Bio</label>
+   <input id="prof-bio" value="${esc(bio)}" placeholder="FTP / Niveau / City…" class="w-full border-2 border-slate-200 focus:border-orange-400 outline-none rounded-xl px-3 py-2 text-sm mb-3">
+
+   <div class="mb-3">
+    <label class="block text-xs font-bold mb-1">${esc(L('lang_lbl'))}</label>
+    <select id="prof-lang" class="w-full border-2 border-slate-200 rounded-xl px-2.5 py-2 text-xs font-bold bg-white">
+     ${Object.values(LANGS).map(lg=>`<option value="${lg.code}" ${curLang===lg.code?'selected':''}>${lg.flag} ${lg.name}</option>`).join('')}
+    </select>
+   </div>
+
+   <button data-act="saveprofile" class="w-full bg-orange-500 text-white font-extrabold py-3 rounded-xl text-sm shadow active:scale-95">${esc(L('btn_save'))}</button>
+   ${deferredInstallPrompt?`<button data-act="installpwa" class="w-full mt-2 bg-slate-900 text-white font-bold py-2.5 rounded-xl text-sm flex items-center justify-center gap-1.5">${ic('smartphone','w-4 h-4')}Install App</button>`:''}
+   <button data-act="logout" class="w-full mt-2 bg-rose-50 text-rose-600 font-bold py-2.5 rounded-xl text-sm">Logout</button>
+  </div>`;
+  lucide.createIcons();
+  return;
+ }
+
+ m.innerHTML=`<div class="bg-white rounded-3xl max-w-md w-full p-5 shadow-2xl relative border border-slate-200/60">
+  <button data-act="closemodal" class="absolute top-4 right-4 w-8 h-8 rounded-full bg-slate-100 flex items-center justify-center">${ic('x','w-4 h-4')}</button>
+  ${isConfigured?`
+   <div class="flex gap-2 border-b border-slate-200 pb-3 mb-4 pr-8">
+    <button data-act="modaltab" data-tab="login" class="px-3.5 py-1.5 rounded-xl text-sm font-bold ${tab==='login'?'bg-orange-500 text-white':'text-slate-600'}">${esc(L('login'))}</button>
+    <button data-act="modaltab" data-tab="signup" class="px-3.5 py-1.5 rounded-xl text-sm font-bold ${tab==='signup'?'bg-orange-500 text-white':'text-slate-600'}">Sign up</button>
+   </div>
+  `:`
+   <div class="border-b border-slate-200 pb-3 mb-4 pr-8">
+    <span class="px-3 py-1.5 rounded-xl text-sm font-bold bg-slate-900 text-white inline-block">⚙️ Supabase</span>
+   </div>
+  `}
+  ${bannerMsg?`<div class="bg-blue-50 border border-blue-200 text-blue-900 rounded-2xl p-3 text-xs font-medium mb-3 flex items-start gap-2"><span class="text-base leading-none">📧</span><div>${esc(bannerMsg)}</div></div>`:''}
+  ${!isConfigured?`
+   <label class="block text-xs font-bold mb-1">Supabase URL</label>
+   <input id="sb-url" value="${esc(localStorage.getItem('sp_sb_url')||'')}" placeholder="https://xyz.supabase.co" class="w-full border-2 border-slate-200 rounded-xl px-3 py-2 text-sm mb-2">
+   <label class="block text-xs font-bold mb-1">Supabase Anon Key</label>
+   <input id="sb-key" value="${esc(localStorage.getItem('sp_sb_key')||'')}" placeholder="eyJhbGciOi..." class="w-full border-2 border-slate-200 rounded-xl px-3 py-2 text-sm mb-3">
+   <button data-act="savesb" class="w-full bg-slate-900 text-white font-bold py-3 rounded-xl text-sm">${esc(L('btn_save'))}</button>
+  `:`
+   ${tab==='signup'?`<label class="block text-xs font-bold mb-1">Name</label><input id="auth-name" placeholder="Carlo Verhamme" class="w-full border-2 border-slate-200 rounded-xl px-3 py-2 text-sm mb-2">`:''}
+   <label class="block text-xs font-bold mb-1">Email</label>
+   <input id="auth-email" type="email" value="${esc(prefillEmail)}" placeholder="name@example.com" class="w-full border-2 border-slate-200 rounded-xl px-3 py-2 text-sm mb-2">
+   <label class="block text-xs font-bold mb-1">Password</label>
+   <input id="auth-pass" type="password" placeholder="••••••" class="w-full border-2 border-slate-200 rounded-xl px-3 py-2 text-sm mb-3">
+   <button data-act="${tab==='login'?'dologin':'dosignup'}" class="w-full bg-orange-500 text-white font-extrabold py-3 rounded-xl text-sm shadow">${tab==='login'?esc(L('login')):'Sign up'}</button>
+  `}
+ </div>`;
+ lucide.createIcons();
+}
+function closeModal(){const m=$('#modal');m.classList.add('hidden');m.classList.remove('flex')}
+
+function confirmDeleteModal(e){
+ const m=$('#modal');m.classList.remove('hidden');m.classList.add('flex');
+ m.innerHTML=`<div class="bg-white rounded-3xl max-w-sm w-full p-5 shadow-2xl relative border border-slate-200/60">
+  <div class="w-12 h-12 rounded-2xl bg-rose-100 text-rose-600 flex items-center justify-center mb-3">${ic('trash-2','w-6 h-6')}</div>
+  <h3 class="font-extrabold text-lg">${esc(L('del_event_btn'))}?</h3>
+  <p class="text-sm text-slate-500 mt-1"><b>${esc(e.title)}</b></p>
+  <div class="flex gap-2 mt-5">
+   <button data-act="closemodal" class="flex-1 py-2.5 rounded-xl font-bold text-sm bg-slate-100 text-slate-700">Cancel</button>
+   <button data-act="confirmdelete" class="flex-1 py-2.5 rounded-xl font-bold text-sm bg-rose-600 text-white shadow">${esc(L('del'))}</button>
+  </div>
+ </div>`;
+ lucide.createIcons();
+}
+
+/* ---------- Chat ---------- */
+const chatHtml=()=>msgs.length?msgs.map(m=>{const isMe=(m.uid&&m.uid===currentActorId())||m.name.toLowerCase()===currentActorName().toLowerCase();return`<div class="flex ${isMe?'justify-end':''}"><div class="max-w-[80%] rounded-2xl px-3 py-1.5 text-sm ${isMe?'bg-orange-500 text-white':'bg-slate-100'}"><div class="text-[10px] font-bold opacity-70">${esc(m.name)}</div>${esc(m.text)}</div></div>`}).join(''):`<p class="text-sm text-slate-400">${esc(L('no_msgs'))}</p>`;
+function paintChat(){const c=$('#chat');if(c){c.innerHTML=chatHtml();c.scrollTop=c.scrollHeight}}
+async function startChat(){
+ const e=S.ev;if(!e)return;
+ const cKey='sp_chat_'+e.id;
+ if(sb&&navigator.onLine){
+  try{
+   const {data}=await sb.from('messages').select('*').eq('event_id',e.id).order('created_at',{ascending:true});
+   if(data){msgs=data;try{localStorage.setItem(cKey,JSON.stringify(msgs))}catch(x){}paintChat();return;}
+  }catch(x){}
+ }
+ try{const cached=JSON.parse(localStorage.getItem(cKey));if(Array.isArray(cached)){msgs=cached;paintChat();return}}catch(x){}
+ msgs=e.chat||[];paintChat();
+}
+async function sendMsg(text){
+ const e=S.ev,m={id:uid(),event_id:e.id,uid:currentActorId(),name:currentActorName(),text,created_at:new Date().toISOString()};
+ if(sb){
+  const tempId='temp_'+uid();
+  msgs.push({...m,id:tempId,_pending:true});paintChat();
+  const {data,error}=await sb.from('messages').insert({event_id:e.id,uid:m.uid,name:m.name,text:m.text}).select().single();
+  if(error){
+   msgs=msgs.filter(x=>x.id!==tempId);paintChat();
+   toast('Error: '+error.message);
+  }else if(data){
+   const alreadyViaRt=msgs.some(x=>x.id===data.id);
+   msgs=alreadyViaRt?msgs.filter(x=>x.id!==tempId):msgs.map(x=>x.id===tempId?data:x);
+   paintChat();
+  }
+ }else{(e.chat=e.chat||[]).push(m);msgs=e.chat;saveLocal();paintChat()}
+}
+
+/* ---------- Lists & Navigation (incl. Dag/Nacht & Taal-knoppen) ---------- */
+const langBtn=(plain=false)=>`<button data-act="openlang" title="${esc(L('lang_lbl'))}" class="h-8 px-2 rounded-full ${plain?'bg-slate-100 hover:bg-slate-200 text-slate-800':'bg-white/20 hover:bg-white/30 text-white'} text-[11px] font-black uppercase flex items-center gap-1 backdrop-blur"><span>${LANGS[curLang].flag}</span><span>${curLang.toUpperCase()}</span></button>`;
+const bellBtn=(plain=false)=>{const n=unreadCount();return`<button data-act="notifs" title="${esc(L('notifs_title'))}" class="relative w-8 h-8 rounded-full ${plain?'bg-slate-100 hover:bg-slate-200 text-slate-800':'bg-white/20 hover:bg-white/30 text-white'} flex items-center justify-center backdrop-blur">${ic('bell','w-4 h-4')}<span data-bell-badge class="${n?'':'hidden'} absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-rose-500 text-white text-[10px] font-black flex items-center justify-center shadow">${n>9?'9+':n}</span></button>`};
+
+const userPill=(plain=false)=>{
+ if(user){
+  const nm=currentActorName();
+  const av=getUserAvatar();
+  return`<div class="flex items-center gap-1">${langBtn(plain)}${bellBtn(plain)}<button data-act="auth" title="${esc(nm)}" class="text-xs font-bold ${plain?'bg-slate-100 hover:bg-slate-200 text-slate-800':'bg-white/20 hover:bg-white/30 text-white'} pl-1 pr-2.5 py-1 rounded-full flex items-center gap-1.5 backdrop-blur">${avatarBadge(nm,av,'w-6 h-6 text-[10px]')}<span>${esc(L('profile'))}</span></button></div>`;
+ }
+ return`<div class="flex items-center gap-1">${langBtn(plain)}${bellBtn(plain)}<button data-act="auth" class="text-xs font-bold ${plain?'bg-slate-100 hover:bg-slate-200 text-slate-800':'bg-white/20 hover:bg-white/30 text-white'} px-2.5 py-1.5 rounded-full flex items-center gap-1 backdrop-blur">${ic('log-in','w-3.5 h-3.5')}<span>${esc(L('login'))}</span></button></div>`;
+};
+
+const fmtShort=d=>{try{return new Date(d+'T12:00').toLocaleDateString(curLocale(),{weekday:'short',day:'numeric',month:'short'})}catch(x){return d}};
+const evCoords=e=>{
+ if(e.lat!=null&&e.lon!=null)return[+e.lat,+e.lon];
+ if(e.gpx&&e.gpx.pts&&e.gpx.pts.length)return[+e.gpx.pts[0][0],+e.gpx.pts[0][1]];
+ return null;
+};
+const evDistKm=e=>{const c=evCoords(e);return geo&&c?hav([geo.lat,geo.lon],c)/1000:null};
+const evRouteLen=e=>e.gpx&&isFinite(e.gpx.dist)?+e.gpx.dist:null;
+
+const evCard=e=>{const t=T[e.type]||T.wielrennen,n=(e.rsvp||[]).filter(r=>r.s==='ja').length,mx=parseInt(e.maxSpots,10)||0,isFull=mx>0&&n>=mx,d=evDistKm(e),len=evRouteLen(e),r=inv(e),tag=mine(e)?L('tag_org'):r?({ja:L('tag_yes'),misschien:L('tag_maybe'),nee:L('tag_no'),wachtlijst:'⏳ '+L('waitlist_lbl')})[r.s]:'';
+ return`<button data-act="open" data-id="${e.id}" class="w-full text-left bg-white rounded-2xl shadow-sm p-3 mt-3 flex gap-3 items-center active:scale-[.98] transition"><div class="w-12 h-12 shrink-0 rounded-xl bg-gradient-to-br ${t.bg} text-white flex items-center justify-center">${ic(t.icon,'w-6 h-6')}</div><div class="flex-1 min-w-0"><div class="font-extrabold truncate">${esc(e.title)}</div><div class="text-xs text-slate-500 truncate">${fmtShort(e.date)} · ${esc(e.time)} · ${esc(e.loc)}</div><div class="text-xs mt-1 flex flex-wrap gap-x-2 text-slate-700"><span class="${isFull?'text-rose-600 font-bold':''}">${mx>0?`${n}/${mx}`:n} ${esc(L('going_count'))}${isFull?' · 🔒':''}</span><span>${e.vis==='private'?L('vis_private'):L('vis_public')}</span>${len!=null?`<span>🛣️ ${len.toFixed(1)} km</span>`:''}${d!=null?`<span>📍 ${d<10?d.toFixed(1):d.toFixed(0)} km</span>`:''}${tag?`<b>${tag}</b>`:''}</div></div>${ic('chevron-right','w-5 h-5 text-slate-300')}</button>`};
+
+function viewList(h){const td=today();let Lst,ti,sub,emp;
+ const isExplore=!['aankomend','geschiedenis'].includes(h);
+ if(h==='aankomend'){Lst=EV.filter(e=>e.date>=td&&(mine(e)||(inv(e)&&inv(e).s!=='nee'))).sort((a,b)=>a.date.localeCompare(b.date));ti=L('nav_upcoming');sub=L('sub_upcoming');emp=L('empty_upcoming')}
+ else if(h==='geschiedenis'){Lst=EV.filter(e=>e.date<td&&(mine(e)||inv(e))).sort((a,b)=>b.date.localeCompare(a.date));ti=L('nav_history');sub=L('sub_history');emp=L('empty_history')}
+ else{
+  Lst=EV.filter(e=>e.date>=td&&e.vis!=='private');
+  ti=L('nav_explore');sub=L('sub_explore');emp=L('empty_explore');
+ }
+
+ if(isExplore&&filterSport!=='all')Lst=Lst.filter(e=>e.type===filterSport);
+ if(filterGpx)Lst=Lst.filter(e=>!!e.gpx);
+ if(filterCarpool)Lst=Lst.filter(e=>e.carpool!==false&&(e.cars||[]).reduce((a,c)=>a+Math.max(0,c.seats-c.riders.length),0)>0);
+
+ const q=searchQ.trim().toLowerCase();
+ if(q){
+  Lst=Lst.filter(e=>
+   (e.title||'').toLowerCase().includes(q)||
+   (e.loc||'').toLowerCase().includes(q)||
+   (e.desc||'').toLowerCase().includes(q)||
+   (e.ownerName||'').toLowerCase().includes(q)
+  );
+ }
+
+ if(isExplore){
+  if(sortBy==='dist'&&geo){
+   Lst.sort((a,b)=>{
+    const da=evDistKm(a),db=evDistKm(b);
+    if(da==null&&db==null)return a.date.localeCompare(b.date);
+    if(da==null)return 1;if(db==null)return -1;
+    return da-db;
+   });
+  }else if(sortBy==='length'){
+   Lst.sort((a,b)=>{
+    const la=evRouteLen(a),lb=evRouteLen(b);
+    if(la==null&&lb==null)return a.date.localeCompare(b.date);
+    if(la==null)return 1;if(lb==null)return -1;
+    return lb-la;
+   });
+  }else{
+   Lst.sort((a,b)=>a.date.localeCompare(b.date));
+  }
+ }
+
+ const hasActiveFilters=q||(isExplore&&filterSport!=='all')||filterGpx||filterCarpool;
+ if(hasActiveFilters&&!Lst.length)emp=L('empty_filter');
+ else if(isExplore&&filterSport!=='all'&&!Lst.length)emp=L('empty_sport');
+
+ const sportOpts=[['all','layers',L('opt_all')],...Object.keys(T).map(k=>[k,T[k].icon,sportLabel(k)])];
+ const sortOpts=[['date','calendar',L('sort_date')],['dist','map-pin',L('sort_dist')],['length','route',L('sort_length')]];
+
+ return`<header class="-mx-3 bg-gradient-to-br from-emerald-700 to-lime-500 text-white px-4 pt-5 pb-6 rounded-b-3xl shadow-md">
+  <div class="flex items-center justify-between gap-2"><div class="font-black text-lg flex items-center gap-1.5 shrink-0">${ic('mountain-snow','w-5 h-5')}SquadPlan</div>${userPill()}</div>
+  <h1 class="text-3xl font-black mt-3">${esc(ti)}</h1><p class="text-sm opacity-90">${esc(sub)}</p>
+
+  <div class="mt-3 pt-3 border-t border-white/15 space-y-2">
+   <div class="relative">
+    <span class="absolute left-3 top-1/2 -translate-y-1/2 text-white/75 pointer-events-none">${ic('search','w-4 h-4')}</span>
+    <input id="list-search" value="${esc(searchQ)}" placeholder="${esc(L('search_ph'))}" autocomplete="off" class="w-full bg-white/20 focus:bg-white focus:text-slate-900 placeholder:text-white/75 focus:placeholder:text-slate-400 text-white text-sm font-medium rounded-xl pl-9 pr-9 py-2 outline-none transition">
+    ${searchQ?`<button data-act="clearsearch" class="absolute right-2.5 top-1/2 -translate-y-1/2 w-5 h-5 rounded-full bg-black/20 text-white flex items-center justify-center text-xs">×</button>`:''}
+   </div>
+
+   <div class="flex flex-wrap items-center gap-1.5">
+    <button data-act="togglefilter" data-k="gpx" class="text-xs font-bold px-2.5 py-1.5 rounded-full flex items-center gap-1.5 transition ${filterGpx?'bg-white text-emerald-800 shadow':'bg-white/20 text-white hover:bg-white/30'}">${ic('map','w-3.5 h-3.5')}${esc(L('filter_gpx'))}</button>
+    <button data-act="togglefilter" data-k="carpool" class="text-xs font-bold px-2.5 py-1.5 rounded-full flex items-center gap-1.5 transition ${filterCarpool?'bg-white text-emerald-800 shadow':'bg-white/20 text-white hover:bg-white/30'}">${ic('car','w-3.5 h-3.5')}${esc(L('filter_carpool'))}</button>
+    ${hasActiveFilters?`<button data-act="resetfilters" class="text-xs font-bold px-2.5 py-1.5 rounded-full bg-rose-500/80 hover:bg-rose-500 text-white flex items-center gap-1 ml-auto">${ic('rotate-ccw','w-3 h-3')}${esc(L('filter_reset'))}</button>`:''}
+   </div>
+
+   ${isExplore?`
+    <div class="flex flex-wrap items-center gap-1.5">
+     <span class="text-[11px] font-bold uppercase tracking-wider text-white/75 mr-0.5">${esc(L('lbl_sport'))}</span>
+     ${sportOpts.map(([k,i,l])=>`<button data-act="sportfilter" data-k="${k}" class="text-xs font-bold px-2.5 py-1.5 rounded-full flex items-center gap-1.5 transition ${filterSport===k?'bg-white text-emerald-800 shadow':'bg-white/20 text-white hover:bg-white/30'}">${ic(i,'w-3.5 h-3.5')}${esc(l)}</button>`).join('')}
+    </div>
+    <div class="flex flex-wrap items-center gap-1.5">
+     <span class="text-[11px] font-bold uppercase tracking-wider text-white/75 mr-0.5">${esc(L('lbl_sort'))}</span>
+     ${sortOpts.map(([k,i,l])=>`<button data-act="sort" data-k="${k}" class="text-xs font-bold px-2.5 py-1.5 rounded-full flex items-center gap-1.5 transition ${sortBy===k?'bg-slate-900 text-white shadow':'bg-black/20 text-white hover:bg-black/30'}">${ic(i,'w-3.5 h-3.5')}${esc(l)}</button>`).join('')}
+    </div>
+   `:''}
+  </div>
+ </header>
+ ${offlineBanner()}
+ ${sb?'':'<div class="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2 mt-3 flex items-center justify-between"><span>⚠️ Local mode</span><button data-act="modaltab_open" class="underline font-bold">Supabase</button></div>'}
+ ${Lst.length?Lst.map(evCard).join(''):`<div class="text-center text-slate-500 py-10">${esc(emp)}${hasActiveFilters?`<br><button data-act="resetfilters" class="mt-3 bg-slate-900 text-white font-bold px-4 py-2 rounded-xl text-sm">${esc(L('clear_filters'))}</button>`:(!EV.length?'<br><button data-act="demo" class="mt-3 bg-orange-500 text-white font-bold px-4 py-2 rounded-xl">Demo</button>':'')}</div>`}`}
+
+const tabbar=h=>`<nav class="fixed bottom-0 inset-x-0 z-[1500] bg-white border-t border-slate-200" style="padding-bottom:env(safe-area-inset-bottom,0px)"><div class="max-w-2xl mx-auto grid grid-cols-4">${[['explore','compass',L('nav_explore')],['aankomend','calendar-check',L('nav_upcoming')],['geschiedenis','history',L('nav_history')],['nieuw','circle-plus',L('nav_new')]].map(([k,i,l])=>`<button data-act="${k==='nieuw'?'new':'go'}" data-h="${k}" class="py-2 flex flex-col items-center gap-0.5 text-[11px] font-bold ${h===k?'text-orange-500':'text-slate-400'}">${ic(i,'w-5 h-5')}${esc(l)}</button>`).join('')}</div></nav>`;
+
+function toast(m,dur=2800){const t=$('#toast');t.textContent=m;t.style.opacity=1;clearTimeout(toast.t);toast.t=setTimeout(()=>t.style.opacity=0,dur)}
+const ic=(n,c='w-4 h-4')=>`<i data-lucide="${n}" class="${c}"></i>`;
+const fmtDate=d=>{try{return new Date(d+'T12:00').toLocaleDateString(curLocale(),{weekday:'long',day:'numeric',month:'long',year:'numeric'})}catch(e){return d}};
+const needName=()=>{if(!currentActorName()){toast('👆');const i=$('#me');if(i){i.focus();i.scrollIntoView({block:'center'})}return false}return true};
+
+/* ---------- Map, Interactief Hoogteprofiel & Climbfinder-analyse ---------- */
+
+async function ensureLeaflet(){
+ if(window.L && typeof window.L.map === 'function') return true;
+ const urls=[
+  'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js',
+  'https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js'
+ ];
+ for(const u of urls){
+  try{
+   await new Promise((res,rej)=>{
+    const s=document.createElement('script');
+    s.src=u;
+    s.onload=()=>res();
+    s.onerror=()=>rej();
+    document.head.appendChild(s);
+   });
+   if(window.L && typeof window.L.map === 'function') return true;
+  }catch(x){}
+ }
+ return false;
+}
+
+async function drawMap(id,g){
+ const el=document.getElementById(id);
+ if(!el||!g||!g.pts||g.pts.length<2)return;
+ const ok=await ensureLeaflet();
+ if(!ok||typeof L?.map!=='function'){
+  toast('Kaartbibliotheek (Leaflet) kon niet geladen worden');
+  return;
+ }
+ const m=L.map(el,{scrollWheelZoom:false});
+ maps.push(m);
+ activeMap=m;
+
+ const esriTopo=L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}',{
+  maxZoom:18,
+  attribution:'Tiles &copy; Esri'
+ }).addTo(m);
+
+ const esriSat=L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{
+  maxZoom:18,
+  attribution:'Tiles &copy; Esri'
+ });
+
+ L.control.layers({'Topografisch':esriTopo,'Satelliet':esriSat}).addTo(m);
+
+ const ll=g.pts.map(p=>[p[0],p[1]]);
+ const line=L.polyline(ll,{color:'#f97316',weight:5,opacity:.95}).addTo(m);
+ L.circleMarker(ll[0],{radius:7,color:'#fff',weight:3,fillColor:'#16a34a',fillOpacity:1}).addTo(m);
+ L.circleMarker(ll[ll.length-1],{radius:7,color:'#fff',weight:3,fillColor:'#dc2626',fillOpacity:1}).addTo(m);
+
+ const activeType=(draft&&draft.type)||(S.ev&&S.ev.type);
+ if(activeType==='wielrennen')(g.climbs||[]).forEach((c)=>{
+  const icon=L.divIcon({
+   className:'',
+   html:`<div style="background:#0f172a;color:#fff;font-size:10px;font-weight:800;padding:2px 6px;border-radius:999px;border:2px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,.35);white-space:nowrap;transform:translate(-50%,-120%)">⛰️ Cat ${c.cat}</div>`
+  });
+  L.marker([c.topLat,c.topLon],{icon}).addTo(m);
+ });
+
+ hoverMarker=L.circleMarker(ll[0],{radius:7,color:'#ffffff',weight:3,fillColor:'#0f172a',fillOpacity:1});
+
+ m.fitBounds(line.getBounds(),{padding:[24,24]});
+ setTimeout(()=>m.invalidateSize(),250);
+}
+
+function elevSvg(g){
+ const p=g.pts,w=320,h=76,r=Math.max(1,g.max-g.min);
+ const xy=p.map((q,i)=>[i/(p.length-1)*w, h-8-(q[2]-g.min)/r*(h-16)]);
+ const l=xy.map(a=>a.join(',')).join(' ');
+
+ const activeType=(draft&&draft.type)||(S.ev&&S.ev.type);
+ const climbZones=(activeType==='wielrennen'?(g.climbs||[]):[]).map((c)=>{
+  const x1=(c.startIdx/(p.length-1))*w;
+  const x2=(c.endIdx/(p.length-1))*w;
+  const subPts=xy.slice(c.startIdx,c.endIdx+1).map(a=>a.join(',')).join(' ');
+  return`<polygon points="${x1},${h} ${subPts} ${x2},${h}" fill="#f97316" fill-opacity="0.28"/>`;
+ }).join('');
+
+ return`
+  <div class="bg-slate-50 rounded-xl p-2.5 border border-slate-200/70 select-none">
+   <div class="flex items-center justify-between text-[11px] mb-1.5 min-h-[20px]">
+    <span class="font-bold text-slate-500 uppercase tracking-wide">${esc(L('elev_title'))}</span>
+    <span id="elev-readout" class="font-bold text-slate-700">${esc(L('elev_hint'))}</span>
+   </div>
+   <div id="elev-box" class="relative cursor-crosshair touch-none">
+    <svg viewBox="0 0 ${w} ${h}" class="w-full h-20 block overflow-visible" preserveAspectRatio="none">
+     <defs>
+      <linearGradient id="elevGrad" x1="0" y1="0" x2="0" y2="1">
+       <stop offset="0%" stop-color="#f97316" stop-opacity="0.30"/>
+       <stop offset="100%" stop-color="#fed7aa" stop-opacity="0.08"/>
+      </linearGradient>
+     </defs>
+     <polygon points="0,${h} ${l} ${w},${h}" fill="url(#elevGrad)"/>
+     ${climbZones}
+     <polyline points="${l}" fill="none" stroke="#f97316" stroke-width="2.5" vector-effect="non-scaling-stroke"/>
+     <line id="elev-line" x1="0" y1="0" x2="0" y2="${h}" stroke="#0f172a" stroke-width="1.5" stroke-dasharray="3,2" vector-effect="non-scaling-stroke" style="display:none"/>
+    </svg>
+    <div id="elev-dot" class="w-3 h-3 rounded-full bg-slate-900 border-2 border-white shadow absolute -translate-x-1/2 -translate-y-1/2 pointer-events-none hidden"></div>
+   </div>
+   <div class="flex justify-between text-[10px] text-slate-400 font-semibold mt-1">
+    <span>0 km (${g.min} m min)</span>
+    <span>Top ${g.max} m</span>
+    <span>${g.dist.toFixed(1)} km</span>
+   </div>
+  </div>`;
+}
+
+function climbsHtml(g,type){
+ if(type!=='wielrennen')return'';
+ const climbs=g.climbs||[];
+ if(!climbs.length)return'';
+ return`
+  <div class="mt-3">
+   <div class="flex items-center justify-between mb-2">
+    <span class="text-xs font-extrabold uppercase tracking-wide text-slate-500 flex items-center gap-1.5">${ic('mountain','w-3.5 h-3.5 text-orange-500')}${esc(L('climbs_title'))} (${climbs.length})</span>
+    <span class="text-[10px] text-slate-400">${esc(L('climbs_tap'))}</span>
+   </div>
+   <div class="space-y-2">
+    ${climbs.map((c,idx)=>{
+     return`
+     <div data-act="zoomclimb" data-idx="${idx}" class="cursor-pointer bg-slate-50 hover:bg-orange-50/70 border border-slate-200/80 rounded-xl p-2.5 transition">
+      <div class="flex items-center justify-between gap-2">
+       <div class="flex items-center gap-2 min-w-0">
+        <span class="px-2 py-0.5 rounded-md text-[11px] font-black shrink-0 ${c.catBg}">${c.cat==='HC'?'HC':'Cat '+c.cat}</span>
+        <span class="font-extrabold text-sm truncate">${esc(L('climb_word'))} ${idx+1} <span class="font-normal text-xs text-slate-500">(km ${c.startKm} → ${c.endKm})</span></span>
+       </div>
+       <span class="text-[11px] font-bold bg-white border border-slate-200 px-2 py-0.5 rounded-full text-slate-700 shrink-0">FIETS ${c.fiets}</span>
+      </div>
+      <div class="grid grid-cols-4 gap-1.5 mt-2 text-center bg-white rounded-lg p-1.5 border border-slate-100 text-xs">
+       <div><div class="font-extrabold">${c.lenKm} km</div><div class="text-[10px] text-slate-400">${esc(L('c_len'))}</div></div>
+       <div><div class="font-extrabold text-orange-600">${c.avgGrade}%</div><div class="text-[10px] text-slate-400">${esc(L('c_avg'))}</div></div>
+       <div><div class="font-extrabold text-rose-600">${c.maxGrade}%</div><div class="text-[10px] text-slate-400">${esc(L('c_max'))}</div></div>
+       <div><div class="font-extrabold">+${c.gain} m</div><div class="text-[10px] text-slate-400">Top ${c.topM}m</div></div>
+      </div>
+     </div>`;
+    }).join('')}
+   </div>
+  </div>`;
+}
+
+function bindElevProfile(g){
+ const box=$('#elev-box'),readout=$('#elev-readout'),line=$('#elev-line'),dot=$('#elev-dot');
+ if(!box||!g||!g.pts||g.pts.length<2)return;
+ const p=g.pts,w=320,h=76,r=Math.max(1,g.max-g.min);
+
+ const update=clientX=>{
+  const rect=box.getBoundingClientRect();
+  const ratio=Math.max(0,Math.min(1,(clientX-rect.left)/rect.width));
+  const idx=Math.round(ratio*(p.length-1));
+  const pt=p[idx];
+  const distKm=pt[3]!=null?pt[3]:(ratio*g.dist);
+  const eleM=Math.round(pt[2]);
+
+  const i1=Math.max(0,idx-2),i2=Math.min(p.length-1,idx+2);
+  const dDistM=((p[i2][3]??(i2/(p.length-1)*g.dist))-(p[i1][3]??(i1/(p.length-1)*g.dist)))*1000;
+  const dEleM=p[i2][2]-p[i1][2];
+  const grade=dDistM>5?Math.round((dEleM/dDistM)*1000)/10:0;
+
+  const gradeColor=grade>=8?'text-rose-600':grade>=4?'text-orange-600':grade<=-4?'text-sky-600':'text-emerald-600';
+  readout.innerHTML=`<span>📍 <b>${distKm.toFixed(1)} km</b></span> · <span>⛰️ <b>${eleM} m</b></span> · <span class="${gradeColor}"><b>${grade>0?'+':''}${grade.toFixed(1)}%</b></span>`;
+
+  const svgX=(idx/(p.length-1))*w;
+  const pctX=(idx/(p.length-1))*100;
+  const pctY=((h-8-(pt[2]-g.min)/r*(h-16))/h)*100;
+
+  if(line){line.setAttribute('x1',svgX);line.setAttribute('x2',svgX);line.style.display='block';}
+  if(dot){dot.style.left=pctX+'%';dot.style.top=pctY+'%';dot.classList.remove('hidden');}
+
+  if(activeMap&&hoverMarker){
+   hoverMarker.setLatLng([pt[0],pt[1]]);
+   if(!activeMap.hasLayer(hoverMarker))hoverMarker.addTo(activeMap);
+  }
+ };
+
+ const hide=()=>{
+  if(line)line.style.display='none';
+  if(dot)dot.classList.add('hidden');
+  if(readout)readout.textContent=L('elev_hint');
+  if(activeMap&&hoverMarker&&activeMap.hasLayer(hoverMarker))activeMap.removeLayer(hoverMarker);
+ };
+
+ box.addEventListener('pointermove',ev=>update(ev.clientX));
+ box.addEventListener('pointerdown',ev=>{box.setPointerCapture(ev.pointerId);update(ev.clientX)});
+ box.addEventListener('pointerleave',hide);
+}
+
+const statBox=g=>`<div class="grid grid-cols-3 gap-2 text-center">
+ ${[['route',g.dist.toFixed(1)+' km',L('stat_dist')],['trending-up','+'+g.gain+' m',L('stat_gain')],['mountain',g.max+' m',L('stat_max')]].map(([i,v,l])=>`<div class="bg-orange-50 border border-orange-100 rounded-xl py-2"><div class="flex justify-center text-orange-500">${ic(i,'w-5 h-5')}</div><div class="font-extrabold">${v}</div><div class="text-[11px] text-slate-500">${esc(l)}</div></div>`).join('')}</div>`;
+
+/* ---------- Event & Create Views ---------- */
+const sw=(l,on,act,k)=>`<button data-act="${act}" data-k="${k}" class="flex-1 flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl border-2 text-sm font-bold ${on?'border-orange-500 bg-orange-50 text-orange-700':'border-slate-200 text-slate-400'}">${esc(l)}<span class="w-9 h-5 rounded-full p-0.5 flex ${on?'bg-orange-500 justify-end':'bg-slate-300 justify-start'}"><span class="w-4 h-4 rounded-full bg-white"></span></span></button>`;
+const card=(t,i,body,extra='')=>`<section class="bg-white rounded-2xl shadow-sm border border-emerald-900/5 p-4 mt-3"><div class="flex items-center justify-between mb-3"><h2 class="font-extrabold text-lg flex items-center gap-2"><span class="text-orange-500">${ic(i,'w-5 h-5')}</span>${esc(t)}</h2>${extra}</div>${body}</section>`;
+
+
+function eventHeaderHtml(e,t,innerHtml){
+ const mode=e.bannerStyle||'sport';
+ if(mode==='photo'&&e.bannerPhoto){
+  return`<header class="-mx-3 relative overflow-hidden text-white px-4 pt-5 pb-8 rounded-b-3xl shadow-md bg-slate-900">
+   <img src="${esc(e.bannerPhoto)}" alt="${esc(e.title)}" class="absolute inset-0 w-full h-full object-cover object-center pointer-events-none">
+   <div class="absolute inset-0 bg-gradient-to-b from-black/55 via-black/45 to-black/75 pointer-events-none"></div>
+   <div class="relative z-10">${innerHtml}</div>
+  </header>`;
+ }
+ if(mode==='none'){
+  return`<header class="-mx-3 bg-white text-slate-900 border-b border-slate-200 px-4 pt-5 pb-8 rounded-b-3xl shadow-xs">
+   ${innerHtml}
+  </header>`;
+ }
+ return`<header class="-mx-3 bg-gradient-to-br ${t.bg} text-white px-4 pt-5 pb-8 rounded-b-3xl shadow-md">
+  ${innerHtml}
+ </header>`;
+}
+
+function viewEvent(){const e=S.ev,t=T[e.type]||T.wielrennen,past=e.date<today();
+ const w=wxData;
+ const cnt=s=>(e.rsvp||[]).filter(r=>r.s===s).length;
+ const myr=inv(e);
+ const maxSpots=parseInt(e.maxSpots,10)||0;
+ const goingCnt=cnt('ja');
+ const isFull=maxSpots>0&&goingCnt>=maxSpots;
+ const spotsLeft=maxSpots>0?Math.max(0,maxSpots-goingCnt):null;
+ const amGoing=myr&&myr.s==='ja';
+ const amWait=myr&&myr.s==='wachtlijst';
+ const btn=(s,l,cls,i,activeOverride=false)=>{const isAct=activeOverride||(myr&&myr.s===s);return`<button data-act="rsvp" data-s="${s}" class="flex-1 py-3 rounded-xl font-bold text-sm flex items-center justify-center gap-1.5 border-2 transition ${isAct?cls+' text-white border-transparent shadow':'bg-white border-slate-200 text-slate-700 active:scale-95'}">${ic(i)}${esc(l)}</button>`;};
+ const grp=(s,l,c,numbered=false)=>{const l2=(e.rsvp||[]).filter(r=>r.s===s);return l2.length?`<div class="mt-3"><div class="text-xs font-bold uppercase tracking-wide text-slate-500 mb-1">${esc(l)} (${l2.length})</div><div class="flex flex-wrap gap-1.5">${l2.map((r,idx)=>{const isMe=r.uid===currentActorId()||r.name.toLowerCase()===currentActorName().toLowerCase();const av=r.avatar||(isMe?getUserAvatar():'');return`<span data-act="membercard" data-s="${s}" data-name="${esc(r.name)}" class="cursor-pointer hover:brightness-95 active:scale-95 transition pl-1.5 pr-2.5 py-1 rounded-full text-sm font-semibold inline-flex items-center gap-1.5 ${c}">${numbered?`<span class="text-[10px] font-black opacity-75">#${idx+1}</span>`:''}${avatarBadge(r.name,av,'w-5 h-5 text-[9px]')}${esc(r.name)}${mine(e)?`<button data-act="kick" data-name="${esc(r.name)}" class="hover:bg-black/15 rounded-full w-4 h-4 inline-flex items-center justify-center text-xs leading-none">×</button>`:''}</span>`}).join('')}</div></div>`:''};
+ const cars=(e.cars||[]).map(c=>{const free=c.seats-c.riders.length,im=c.riders.some(r=>(r.uid&&r.uid===currentActorId())||(r.name||r).toLowerCase()===currentActorName().toLowerCase());
+  const isDriver=(c.driverUid&&c.driverUid===currentActorId())||c.driver.toLowerCase()===currentActorName().toLowerCase();
+  return`<div class="border border-slate-200 rounded-xl p-3 mb-2"><div class="flex items-start justify-between gap-2"><div><div class="font-bold flex items-center gap-1.5">${ic('car')}${esc(c.driver)}</div><div class="text-xs text-slate-500 mt-0.5">${c.seats} ${esc(L('spots'))}${c.rack?' · 🚲 '+esc(L('rack')):''} · <b class="${free?'text-emerald-600':'text-red-500'}">${free?free+' '+esc(L('free')):esc(L('full'))}</b></div></div>
+  ${im?`<button data-act="leave" data-id="${c.id}" class="text-sm font-bold px-3 py-1.5 rounded-lg bg-slate-100">${esc(L('leave_car'))}</button>`:`<button data-act="join" data-id="${c.id}" ${free?'':'disabled'} class="text-sm font-bold px-3 py-1.5 rounded-lg bg-emerald-600 text-white disabled:opacity-40">${esc(L('join_car'))}</button>`}</div>
+  ${isDriver?`<button data-act="delcar" data-id="${c.id}" class="mt-2 text-xs font-bold text-rose-600 flex items-center gap-1">${ic('trash-2','w-3.5 h-3.5')}${esc(L('del_car'))}</button>`:''}<div class="flex flex-wrap gap-1.5 mt-2"><span class="px-2 py-0.5 rounded-full text-xs bg-slate-800 text-white">${esc(c.driver)} 🧑‍✈️</span>${c.riders.map(r=>`<span class="px-2 py-0.5 rounded-full text-xs bg-emerald-100 text-emerald-800 font-semibold">${esc(r.name||r)}</span>`).join('')}${Array(Math.max(free,0)).fill(`<span class="px-2 py-0.5 rounded-full text-xs border border-dashed border-slate-300 text-slate-400">${esc(L('free'))}</span>`).join('')}</div></div>`}).join('')||`<p class="text-sm text-slate-500">${esc(L('no_cars'))}</p>`;
+ const gear=(e.gear||[]).map(g=>`<li class="flex items-center gap-2 py-2 border-b border-slate-100 last:border-0"><span class="flex-1 ${g.by?'text-slate-500':'font-semibold'}">${esc(g.text)}</span>
+  ${g.by?`<button data-act="release" data-id="${g.id}" class="px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 flex items-center gap-1">${ic('check','w-3 h-3')}${esc(g.by)}</button>`:`<button data-act="claim" data-id="${g.id}" class="px-3 py-1 rounded-full text-xs font-bold bg-orange-500 text-white active:scale-95">${esc(L('i_bring'))}</button>`}</li>`).join('');
+ const wxBox=w?`<div class="wx -mt-4 bg-white rounded-2xl shadow p-3 grid grid-cols-3 text-center relative">
+   <div><div class="flex justify-center text-orange-500">${ic(w.icon,'w-6 h-6')}</div><div class="font-extrabold">${w.temp}°C</div><div class="text-[11px] text-slate-500">${w.feels!=null?`${esc(L('wx_feels'))} ${w.feels}°C`:esc(L('wx_temp'))}</div></div>
+   <div><div class="flex justify-center text-sky-500">${ic('wind','w-6 h-6')}</div><div class="font-extrabold">${w.wind} km/u</div><div class="text-[11px] text-slate-500">${w.gusts!=null?`${esc(L('wx_gusts'))} ${w.gusts}`:esc(L('wx_wind'))}</div></div>
+   <div><div class="flex justify-center text-blue-500">${ic('droplets','w-6 h-6')}</div><div class="font-extrabold">${w.rain}%</div><div class="text-[11px] text-slate-500">${esc(L('wx_rain'))}</div></div>
+   <div class="absolute -top-2 right-3 text-[10px] bg-emerald-100 text-emerald-700 px-1.5 rounded font-semibold">live (${w.hour||e.time})</div></div>`
+  :(past?'':`<div class="wx -mt-4 bg-white rounded-2xl shadow px-4 py-3 flex items-center justify-center gap-2 text-xs text-slate-500 font-medium">${ic('cloud-off','w-4 h-4 text-slate-400 shrink-0')}<span>${esc(L('wx_unavail'))}</span></div>`);
+
+ const coords=evCoords(e);
+ const navUrl=coords?`https://www.google.com/maps/dir/?api=1&destination=${coords[0]},${coords[1]}`:`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(e.loc)}`;
+
+ const isPlain=(e.bannerStyle||'sport')==='none';
+ const topBtnCls=isPlain?'bg-slate-100 hover:bg-slate-200 text-slate-800':'bg-white/20 hover:bg-white/30 text-white';
+ const navBtnCls=isPlain?'bg-orange-500 text-white hover:bg-orange-600':'bg-white text-slate-900 hover:bg-white/90';
+ const headerInner=`
+  <div class="flex items-center justify-between gap-2"><div class="font-black tracking-tight text-lg flex items-center gap-1.5 shrink-0">${ic('mountain-snow','w-5 h-5')}SquadPlan</div><div class="flex items-center gap-1.5">${userPill(isPlain)}<button data-act="go" data-h="explore" class="text-xs font-bold ${topBtnCls} px-2.5 py-1.5 rounded-full flex items-center gap-1">${ic('arrow-left')}<span>${esc(L('back'))}</span></button></div></div>
+  <span class="inline-flex items-center gap-1.5 mt-5 ${isPlain?'bg-orange-100 text-orange-800':'bg-white/25 backdrop-blur text-white'} px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wide">${ic(t.icon)}${esc(sportLabel(e.type))}</span><span class="ml-1.5 inline-flex mt-5 ${isPlain?'bg-slate-100 text-slate-700':'bg-black/20 text-white'} px-3 py-1 rounded-full text-xs font-bold">${e.vis==='private'?L('vis_private'):L('vis_public')}</span>
+  <h1 class="text-3xl font-black leading-tight mt-2">${esc(e.title)}</h1><div class="text-sm ${isPlain?'text-slate-500':'opacity-90'}">${esc(L('org_by'))} ${esc(e.ownerName||'—')}</div>
+  <div class="mt-3 space-y-1.5 text-sm font-semibold">
+   <div class="flex gap-2 items-center capitalize">${ic('calendar')}${fmtDate(e.date)}</div>
+   <div class="flex gap-2 items-center">${ic('clock')}${esc(e.time)}</div>
+   <div class="flex gap-2 items-start justify-between gap-2">
+    <div class="flex gap-2 items-start">${ic('map-pin','w-4 h-4 mt-0.5 shrink-0')}<span>${esc(e.loc)}</span></div>
+    <a href="${navUrl}" target="_blank" rel="noopener" class="shrink-0 ${navBtnCls} text-xs font-extrabold px-2.5 py-1 rounded-full inline-flex items-center gap-1 shadow-xs active:scale-95">${ic('navigation','w-3.5 h-3.5 '+(isPlain?'text-white':'text-orange-500'))}${esc(L('navigate'))}</a>
+   </div>
+  </div>`;
+ const hdrHtml = eventHeaderHtml(e,t,headerInner);
+ return`${hdrHtml}
+  ${offlineBanner()}
+  ${wxBox}
+  ${e.desc?card(L('sec_info'),'info',`<p class="text-sm leading-relaxed text-slate-700 whitespace-pre-line">${esc(e.desc)}</p>`):''}
+  ${e.gpx?card(L('sec_route'),'map',`<div id="map" class="h-64 rounded-xl overflow-hidden mb-3 z-0 relative"></div>${statBox(e.gpx)}<div class="mt-3">${elevSvg(e.gpx)}</div>${climbsHtml(e.gpx,e.type)}<div class="grid grid-cols-2 gap-2 mt-3"><button data-act="gpxshare" class="bg-slate-900 text-white font-bold text-sm py-3 rounded-xl flex items-center justify-center gap-1.5 active:scale-95">${ic('send')}${esc(L('share_nav'))}</button><button data-act="gpxdl" class="border-2 border-slate-200 font-bold text-sm py-3 rounded-xl flex items-center justify-center gap-1.5 active:scale-95">${ic('download')}${esc(L('dl_gpx'))}</button></div>`):''}
+  ${card(L('sec_who'),'users',`${maxSpots>0?`<div class="mb-2.5 px-3 py-2 rounded-xl text-xs font-bold flex items-center justify-between ${isFull?'bg-rose-50 text-rose-700 border border-rose-200':'bg-emerald-50 text-emerald-800 border border-emerald-200'}"><span>${isFull?'🔒 '+esc(L('event_full')):'🎟️ '+spotsLeft+' '+esc(L('spots_left'))}</span><span>${goingCnt} / ${maxSpots}</span></div>`:''}${past?'':`${user?`<div class="text-sm text-slate-500 mb-2">${esc(L('logged_in_as'))} <b class="text-slate-800">${esc(currentActorName())}</b></div>`:`<input id="me" value="${esc(S.me)}" placeholder="${esc(L('name_ph'))}" autocomplete="off" class="w-full border-2 border-slate-200 focus:border-orange-400 outline-none rounded-xl px-3 py-2.5 mb-2">`}
+   <div class="flex gap-2">${(!amGoing&&(isFull||amWait))?btn('ja',L('btn_waitlist'),'bg-violet-600','clock',amWait):btn('ja',L('btn_yes'),'bg-emerald-600','check')}${btn('misschien',L('btn_maybe'),'bg-amber-500','help-circle')}${btn('nee',L('btn_no'),'bg-rose-500','x')}</div>`}
+   ${grp('ja',L('grp_yes'),'bg-emerald-100 text-emerald-800')}${grp('wachtlijst',L('waitlist_lbl'),'bg-violet-100 text-violet-800',true)}${grp('misschien',L('grp_maybe'),'bg-amber-100 text-amber-800')}${grp('nee',L('grp_no'),'bg-rose-100 text-rose-800 line-through')}`,`<span class="text-xs font-bold text-slate-500">${maxSpots>0?`${cnt('ja')}/${maxSpots}`:cnt('ja')} ✓${cnt('wachtlijst')?' · '+cnt('wachtlijst')+' ⏳':''} · ${cnt('misschien')} ?</span>`)}
+  ${e.carpool===false?'':card(L('sec_carpool'),'car',`${cars}<div class="addcar bg-slate-50 rounded-xl p-3 mt-3"><div class="text-sm font-bold mb-2">${esc(L('i_drive'))}</div><div class="flex gap-2 items-center flex-wrap"><label class="text-sm">${esc(L('seats_lbl'))}</label><input id="seats" type="number" min="1" max="8" value="3" class="w-16 border-2 border-slate-200 rounded-lg px-2 py-1.5"><label class="flex items-center gap-1.5 text-sm"><input id="rack" type="checkbox" class="w-4 h-4 accent-orange-500">${esc(L('rack'))}</label><button data-act="addcar" class="ml-auto bg-slate-900 text-white font-bold text-sm px-4 py-2 rounded-lg">${esc(L('add_car'))}</button></div></div>`)}
+  ${e.gearOn===false?'':card(L('sec_gear'),'backpack',`<ul>${gear}</ul><div class="gearadd flex gap-2 mt-3"><input id="newgear" placeholder="${esc(L('new_gear_ph'))}" class="flex-1 border-2 border-slate-200 focus:border-orange-400 outline-none rounded-xl px-3 py-2"><button data-act="addgear" class="bg-orange-500 text-white font-bold px-4 rounded-xl">${ic('plus','w-5 h-5')}</button></div>`,`<span class="text-xs font-bold text-slate-500">${(e.gear||[]).filter(g=>g.by).length}/${(e.gear||[]).length} ${esc(L('claimed'))}</span>`)}
+  ${past?'':card(L('sec_chat'),'message-circle',`<div id="chat" class="max-h-64 overflow-y-auto space-y-2 mb-3"></div><div class="flex gap-2"><input id="chatin" placeholder="${esc(L('chat_ph'))}" class="flex-1 border-2 border-slate-200 focus:border-orange-400 outline-none rounded-xl px-3 py-2"><button data-act="send" class="bg-orange-500 text-white px-4 rounded-xl">${ic('send','w-5 h-5')}</button></div>`)}
+  <button data-act="share" class="w-full mt-4 bg-[#25D366] text-white font-extrabold py-4 rounded-2xl shadow-lg flex items-center justify-center gap-2 active:scale-95">${ic('share-2','w-5 h-5')}${esc(L('wa_share'))}</button>
+  ${mine(e)?`<div class="mt-5 bg-white rounded-2xl p-3 shadow-sm"><div class="text-xs font-bold uppercase tracking-wide text-slate-500 mb-2">${esc(L('org_only'))}</div><div class="flex gap-2">${sw(L('sec_carpool'),e.carpool!==false,'etoggle','carpool')}${sw(L('sec_gear'),e.gearOn!==false,'etoggle','gearOn')}</div><div class="grid grid-cols-2 gap-2 mt-2"><button data-act="edit" class="border-2 border-slate-200 font-bold text-sm py-2.5 rounded-xl flex items-center justify-center gap-1.5">${ic('pencil')}${esc(L('edit'))}</button><button data-act="deleteev" class="border-2 border-rose-200 bg-rose-50 text-rose-600 font-bold text-sm py-2.5 rounded-xl flex items-center justify-center gap-1.5">${ic('trash-2')}${esc(L('del'))}</button></div></div>`:''}${e.date<today()?`<button data-act="replan" class="w-full mt-3 bg-slate-900 text-white font-extrabold py-3.5 rounded-2xl flex items-center justify-center gap-2">${ic('repeat','w-5 h-5')}${esc(L('replan'))}</button>`:''}
+  `}
+
+function viewNew(){const d=draft;
+ const inp='w-full border-2 border-slate-200 focus:border-orange-400 outline-none rounded-xl px-3 py-2.5 bg-white';
+ const lbl=t=>`<label class="block text-sm font-bold mt-4 mb-1">${esc(t)}</label>`;
+ return`<header class="-mx-3 bg-gradient-to-br from-emerald-700 to-lime-500 text-white px-4 pt-5 pb-6 rounded-b-3xl shadow-md"><div class="flex items-center justify-between"><div class="font-black text-lg flex items-center gap-1.5">${ic('mountain-snow','w-5 h-5')}SquadPlan</div><div class="flex items-center gap-1.5">${langBtn()}<button data-act="back" class="text-xs font-bold bg-white/20 px-3 py-1.5 rounded-full flex items-center gap-1">${ic('arrow-left')}${esc(L('back'))}</button></div></div><h1 class="text-3xl font-black mt-4">${esc(d.editId?L('edit_title'):L('new_title'))}</h1><p class="text-sm opacity-90">${user?esc(L('logged_in_as'))+' '+esc(currentActorName()):''}</p></header>
+ <div class="bg-white rounded-2xl shadow-sm p-4 mt-3">
+ ${!user?`${lbl(L('f_owner'))}<input id="f-owner" class="${inp}" value="${esc(S.me)}">`:''}
+ ${lbl(L('f_type'))}<div class="grid grid-cols-2 gap-2">${Object.entries(T).map(([k,v])=>`<button data-act="type" data-k="${k}" class="py-3 rounded-xl border-2 font-bold text-sm flex items-center justify-center gap-1.5 ${d.type===k?'bg-orange-500 border-orange-500 text-white':'border-slate-200'}">${ic(v.icon)}${esc(sportLabel(k))}</button>`).join('')}</div>
+ ${lbl(L('f_title'))}<input id="f-title" class="${inp}" value="${esc(d.title)}">
+ <div class="grid grid-cols-2 gap-2">${[[L('f_date'),'date','date'],[L('f_time'),'time','time']].map(([l,i,t])=>`<div>${lbl(l)}<input id="f-${i}" type="${t}" class="${inp}" value="${esc(d[i])}"></div>`).join('')}</div>
+ ${lbl(L('f_loc'))}<input id="f-loc" class="${inp}" value="${esc(d.loc)}">
+ ${lbl(L('f_vis'))}<div class="grid grid-cols-2 gap-2">${[['public',L('vis_public'),L('f_vis_pub_sub')],['private',L('vis_private'),L('f_vis_priv_sub')]].map(([k,l,s])=>`<button data-act="vis" data-k="${k}" class="py-2.5 rounded-xl border-2 text-sm font-bold ${d.vis===k?'bg-slate-900 border-slate-900 text-white':'border-slate-200'}">${l}<div class="text-[10px] font-normal opacity-70">${esc(s)}</div></button>`).join('')}</div>
+ ${lbl(L('f_banner'))}
+ <div class="grid grid-cols-3 gap-2">
+  ${[['sport','palette',L('banner_sport')],['photo','image',L('banner_photo')]].map(([k,i,l])=>`<button data-act="bannermode" data-k="${k}" class="py-2.5 px-2 rounded-xl border-2 text-xs font-bold flex items-center justify-center gap-1.5 transition ${(d.bannerStyle||'sport')===k?'bg-slate-900 border-slate-900 text-white':'border-slate-200 text-slate-700'}">${ic(i,'w-3.5 h-3.5')}<span>${esc(l)}</span></button>`).join('')}
+ </div>
+ ${(d.bannerStyle||'sport')==='photo'?`
+  <div class="mt-2.5 space-y-2">
+   <label class="flex items-center justify-center gap-2 border-2 border-dashed border-orange-300 bg-orange-50 text-orange-600 font-bold text-xs rounded-xl py-3 cursor-pointer">${ic('image-plus','w-4 h-4')}<span>${esc(d.bannerPhoto?L('banner_change'):L('banner_upload'))}</span><input id="f-banner-photo" type="file" accept="image/*" class="hidden"></label>
+   ${d.bannerPhoto?`
+    <div class="relative h-28 rounded-xl overflow-hidden border border-slate-200">
+     <img src="${esc(d.bannerPhoto)}" class="w-full h-full object-cover">
+     <button data-act="clearbannerphoto" class="absolute top-2 right-2 bg-black/65 hover:bg-black/80 text-white text-[11px] font-bold px-2.5 py-1 rounded-full">${esc(L('banner_remove'))}</button>
+    </div>
+   `:''}
+  </div>
+ `:''}
+ ${lbl(L('f_max_spots'))}<input id="f-maxSpots" type="number" min="1" max="500" placeholder="${esc(L('f_max_ph'))}" class="${inp}" value="${esc(d.maxSpots||'')}">
+ ${lbl(L('f_desc'))}<textarea id="f-desc" rows="3" class="${inp}">${esc(d.desc)}</textarea>
+ ${lbl(L('f_gpx'))}<label class="flex items-center justify-center gap-2 border-2 border-dashed border-orange-300 bg-orange-50 text-orange-600 font-bold rounded-xl py-4 cursor-pointer">${ic('upload')}${esc(d.gpx?L('f_gpx_other'):L('f_gpx_up'))}<input id="f-gpx" type="file" accept=".gpx" class="hidden"></label>
+ ${d.gpx?`<div class="mt-3"><div id="map" class="h-52 rounded-xl overflow-hidden mb-3 z-0 relative"></div>${statBox(d.gpx)}<div class="mt-3">${elevSvg(d.gpx)}</div>${climbsHtml(d.gpx,d.type)}</div>`:''}
+ ${lbl(L('f_parts'))}<div class="flex gap-2">${sw(L('sec_carpool'),d.carpool,'dtoggle','carpool')}${sw(L('sec_gear'),d.gearOn,'dtoggle','gearOn')}</div>
+ ${d.gearOn&&!d.editId?`
+  <div class="flex items-center justify-between mt-4 mb-1">
+   <label class="text-sm font-bold">${esc(L('f_gear_list'))}</label>
+   <button data-act="resetgear" class="text-xs font-bold text-orange-600 hover:underline flex items-center gap-1">${ic('sparkles','w-3 h-3')}${esc(L('tpl_btn'))} ${esc(sportLabel(d.type))}</button>
+  </div>
+  <textarea id="f-gear" rows="5" class="${inp}">${esc(d.gear)}</textarea>
+ `:''}
+ <button data-act="create" class="w-full mt-5 bg-orange-500 text-white font-extrabold py-4 rounded-2xl shadow-lg flex items-center justify-center gap-2 active:scale-95">${ic('rocket','w-5 h-5')}${esc(d.editId?L('btn_save'):L('btn_create'))}</button>
+ ${d.editId?`<button data-act="deleteev" class="w-full mt-2.5 border-2 border-rose-200 bg-rose-50 text-rose-600 font-bold py-3 rounded-2xl flex items-center justify-center gap-1.5">${ic('trash-2','w-4 h-4')}${esc(L('del_event_btn'))}</button>`:''}
+ </div>`}
+
+async function render(){
+ maps.forEach(m=>{try{m.remove()}catch(e){}});maps=[];activeMap=null;hoverMarker=null;climbHighlight=null;
+ const h=location.hash.slice(1)||'explore',nw=h==='nieuw',ev=h.startsWith('event-');
+ if(nw&&!draft)draft={type:'wielrennen',title:'',date:'',time:'09:00',loc:'',desc:'',gpx:null,vis:'public',bannerStyle:'sport',bannerPhoto:'',maxSpots:'',carpool:true,gearOn:true,gear:getGearTemplate('wielrennen'),gearCustom:false};
+ if(ev){
+  const targetId=h.slice(6);
+  S.ev=EV.find(e=>e.id===targetId)||null;
+  if(!S.ev&&sb){
+   const {data}=await sb.from('events').select('*').eq('id',targetId).single();
+   if(data){S.ev={...data.data,id:data.id,owner:data.owner,ownerName:data.owner_name,vis:data.vis,date:data.date};EV.push(S.ev)}
+  }
+  if(S.ev){wxData=await fetchWeather(S.ev);subscribeRealtime(S.ev.id)}
+ }else if(rtChannel){sb?.removeChannel(rtChannel);rtChannel=null}
+ if(S.ev&&S.ev.gpx)S.ev.gpx=fixG(S.ev.gpx);
+ $('#app').innerHTML=(nw?viewNew():ev?(S.ev?viewEvent():'<p class="text-center text-slate-500 py-20">Not found</p>'):viewList(h))+tabbar(ev?'':h);
+ lucide.createIcons();$('#app').classList.toggle('ro',!!(ev&&S.ev&&S.ev.date<today()));
+ const g=nw?draft.gpx:(ev&&S.ev?S.ev.gpx:null);
+ if(g){drawMap('map',g);bindElevProfile(g);}
+ if(ev&&S.ev)startChat();
+}
+
+function readForm(){
+ if(!draft)return;
+ ['title','date','time','loc','desc','maxSpots'].forEach(k=>{const el=$('#f-'+k);if(el)draft[k]=el.value});
+ const gEl=$('#f-gear');
+ if(gEl){
+  if(gEl.value!==draft.gear)draft.gearCustom=true;
+  draft.gear=gEl.value;
+ }
+ const ow=$('#f-owner');if(ow&&ow.value.trim()){S.me=ow.value.trim();localStorage.setItem('sp_me',S.me)}
+}
+
+/* ---------- Actions ---------- */
+function share(){const e=S.ev,t=T[e.type]||T.wielrennen,n=s=>(e.rsvp||[]).filter(r=>r.s===s).map(r=>r.name);
+ const free=(e.cars||[]).reduce((a,c)=>a+c.seats-c.riders.length,0);
+ const txt=`${t.emoji} *${e.title}*\n📅 ${fmtDate(e.date)} · ${e.time}\n📍 ${e.loc}\n`+(e.gpx?`🗺️ ${e.gpx.dist.toFixed(1)} km · +${e.gpx.gain} hm\n`:'')+`\n✅ ${n('ja').length} ${L('going_count')}${n('ja').length?' ('+n('ja').join(', ')+')':''}\n🤔 ${n('misschien').length} ${L('grp_maybe')}${e.carpool===false?'':'\n🚗 '+free+' '+L('free')}${e.gearOn===false?'':'\n🎒 '+(e.gear||[]).filter(g=>!g.by).length}\n\n👉 ${location.href.split('#')[0]}#event-${e.id}`;
+ const done=()=>toast('✅');
+ const fb=()=>{const a=document.createElement('textarea');a.value=txt;document.body.appendChild(a);a.select();try{document.execCommand('copy');done()}catch(x){}a.remove()};
+ try{navigator.clipboard.writeText(txt).then(done,fb)}catch(x){fb()}}
+
+document.addEventListener('click',async ev=>{const b=ev.target.closest('[data-act]');if(!b)return;const a=b.dataset.act,e=S.ev;
+ if(a==='openlang'){openLangModal();return}
+ if(a==='setlang'){readForm();setLang(b.dataset.code);openLangModal();render();return}
+ if(a==='membercard'){
+  if(!e)return;
+  const r=(e.rsvp||[]).find(x=>x.name.toLowerCase()===b.dataset.name.toLowerCase());
+  if(!r)return;
+  const isMe=r.uid===currentActorId()||r.name.toLowerCase()===currentActorName().toLowerCase();
+  const av=r.avatar||(isMe?getUserAvatar():'');
+  const bio=r.bio||(isMe?getUserBio():'');
+  const sp=r.favSport||(isMe?getUserFavSport():'');
+  const st=({ja:L('tag_yes'),misschien:L('tag_maybe'),nee:L('tag_no'),wachtlijst:'⏳ '+L('waitlist_lbl')})[r.s]||'';
+  openMemberCard(r.name,av,bio,sp,st);
+  return;
+ }
+ if(a==='zoomclimb'){
+  const g=(draft&&draft.gpx)?draft.gpx:(e&&e.gpx);
+  const c=g&&g.climbs&&g.climbs[+b.dataset.idx];
+  if(c&&activeMap&&window.L){
+   if(climbHighlight)activeMap.removeLayer(climbHighlight);
+   const seg=g.pts.slice(c.startIdx,c.endIdx+1).map(p=>[p[0],p[1]]);
+   climbHighlight=L.polyline(seg,{color:'#dc2626',weight:7,opacity:1}).addTo(activeMap);
+   activeMap.fitBounds(climbHighlight.getBounds(),{padding:[32,32]});
+   $('#map')?.scrollIntoView({behavior:'smooth',block:'center'});
+   toast(`${L('climb_word')} ${+b.dataset.idx+1}: ${c.lenKm} km @ ${c.avgGrade}% (Cat ${c.cat})`);
+  }
+  return;
+ }
+ if(a==='notifs'){openNotifsModal();return}
+ if(a==='readallnotifs'){
+  loadNotifs();
+  NOTIFS=NOTIFS.map(n=>({...n,read:true}));
+  saveNotifs();updateBellBadges();openNotifsModal();
+  return;
+ }
+ if(a==='clearnotifs'){
+  NOTIFS=[];saveNotifs();updateBellBadges();openNotifsModal();
+  return;
+ }
+ if(a==='opennotif'){
+  loadNotifs();
+  NOTIFS=NOTIFS.map(n=>n.id===b.dataset.nid?{...n,read:true}:n);
+  saveNotifs();updateBellBadges();closeModal();
+  if(b.dataset.evid)location.hash='event-'+b.dataset.evid;
+  return;
+ }
+ if(a==='auth'){openAuthModal('login');return}
+ if(a==='modaltab_open'){openAuthModal('db');return}
+ if(a==='modaltab'){openAuthModal(b.dataset.tab);return}
+ if(a==='closemodal'){closeModal();return}
+ if(a==='deleteev'){
+  const target=draft&&draft.editId?EV.find(x=>x.id===draft.editId):e;
+  if(!target||!mine(target))return;
+  S.ev=target;
+  confirmDeleteModal(target);
+  return;
+ }
+ if(a==='confirmdelete'){
+  if(!S.ev||!mine(S.ev))return;
+  const id=S.ev.id;
+  closeModal();
+  const ok=await deleteEvent(id);
+  if(ok){S.ev=null;draft=null;toast('🗑️');location.hash='explore';}
+  return;
+ }
+ if(a==='savesb'){
+  const u=$('#sb-url').value.trim(),k=$('#sb-key').value.trim();
+  if(!u.startsWith('http')||!k)return;
+  localStorage.setItem('sp_sb_url',u);localStorage.setItem('sp_sb_key',k);
+  closeModal();await initSupabase();await loadEvents();render();return;
+ }
+ if(a==='dologin'){
+  const email=$('#auth-email').value.trim(),password=$('#auth-pass').value;
+  if(!email||!password)return;
+  const {error}=await sb.auth.signInWithPassword({email,password});
+  if(error)return toast(error.message);
+  closeModal();toast('👋');await loadEvents();render();return;
+ }
+ if(a==='dosignup'){
+  const name=$('#auth-name').value.trim(),email=$('#auth-email').value.trim(),password=$('#auth-pass').value;
+  if(!name||!email||password.length<6)return;
+  const {data,error}=await sb.auth.signUp({email,password,options:{data:{full_name:name}}});
+  if(error)return toast(error.message);
+  S.me=name;localStorage.setItem('sp_me',name);
+  if(data.session){closeModal();toast('✅');render();}
+  else{openAuthModal('login','Confirm email 📧',email);}
+  return;
+ }
+ if(a==='saveprofile'){
+  if(!user)return;
+  const newName=$('#prof-name').value.trim();
+  const newSport=$('#prof-sport').value;
+  const newBio=$('#prof-bio').value.trim();
+  const newLang=$('#prof-lang')?.value;
+  if(!newName)return;
+  if(newLang)setLang(newLang);
+  const {data,error}=await sb.auth.updateUser({data:{full_name:newName,fav_sport:newSport,bio:newBio}});
+  if(error)return toast(error.message);
+  user=data.user;
+  S.me=newName;localStorage.setItem('sp_me',newName);
+  try{localStorage.setItem('sp_bio_'+user.id,newBio);localStorage.setItem('sp_sport_'+user.id,newSport);}catch(x){}
+  const curAv=getUserAvatar();
+  for(const evItem of EV){
+   let changed=false;
+   if(evItem.owner===user.id&&evItem.ownerName!==newName){evItem.ownerName=newName;changed=true;}
+   (evItem.rsvp||[]).forEach(r=>{
+    if(r.uid===user.id){r.name=newName;r.bio=newBio;r.favSport=newSport;r.avatar=curAv;changed=true;}
+   });
+   if(changed)await saveEvent(evItem);
+  }
+  closeModal();toast('✅');render();
+  return;
+ }
+ if(a==='removeavatar'){
+  if(!user)return;
+  try{localStorage.removeItem('sp_avatar_'+user.id)}catch(x){}
+  const {data,error}=await sb.auth.updateUser({data:{avatar_url:''}});
+  if(!error&&data.user)user=data.user;
+  openAuthModal();render();
+  return;
+ }
+ if(a==='installpwa'){
+  if(!deferredInstallPrompt)return;
+  deferredInstallPrompt.prompt();
+  await deferredInstallPrompt.userChoice;
+  deferredInstallPrompt=null;
+  closeModal();render();return;
+ }
+ if(a==='logout'){await sb.auth.signOut();user=null;closeModal();render();return}
+
+ if(a==='new'){draft=null;location.hash='nieuw';return}
+ if(a==='back'){location.hash='explore';return}
+ if(a==='go'){location.hash=b.dataset.h;return}
+ if(a==='open'){location.hash='event-'+b.dataset.id;return}
+ if(a==='vis'){readForm();draft.vis=b.dataset.k;render();return}
+ if(a==='bannermode'){readForm();draft.bannerStyle=b.dataset.k;render();return}
+ if(a==='clearbannerphoto'){readForm();draft.bannerPhoto='';render();return}
+ if(a==='sportfilter'){filterSport=b.dataset.k;render();return}
+ if(a==='togglefilter'){
+  if(b.dataset.k==='gpx')filterGpx=!filterGpx;
+  if(b.dataset.k==='carpool')filterCarpool=!filterCarpool;
+  render();return;
+ }
+ if(a==='clearsearch'){searchQ='';render();$('#list-search')?.focus();return}
+ if(a==='resetfilters'){searchQ='';filterSport='all';filterGpx=false;filterCarpool=false;render();return}
+ if(a==='sort'){
+  const k=b.dataset.k;
+  if(k==='dist'){
+   if(!geo){
+    const ok=await resolveUserLocation();
+    if(!ok)return;
+   }
+   for(const item of EV){
+    if(item.date>=today()&&evCoords(item)==null&&item.loc){
+     const g=await geocodeLoc(item.loc);
+     if(g){item.lat=g.lat;item.lon=g.lon;}
+    }
+   }
+  }
+  sortBy=k;
+  render();
+  return;
+ }
+ if(a==='demo'){for(const x of mkDemo()){EV.push(x);await saveEvent(x)}render();return}
+ if(a==='edit'){if(!mine(e))return;draft={...clean(e),gear:'',editId:e.id,vis:e.vis||'public'};location.hash='nieuw';render();return}
+ if(a==='send'){const i=$('#chatin'),v=i.value.trim();if(!v||!needName())return;sendMsg(v);i.value='';return}
+ if(a==='replan'){const w=new Date(e.date+'T12:00').getDay(),d=new Date();d.setDate(d.getDate()+7);while(d.getDay()!==w)d.setDate(d.getDate()+1);
+  const n={...clean(e),id:uid(),owner:currentActorId(),ownerName:currentActorName()||'Organisator',date:d.toLocaleDateString('sv'),rsvp:[],cars:[],chat:[],gear:(e.gear||[]).map(g=>({id:uid(),text:g.text,by:'',byUid:''}))};EV.push(n);S.ev=n;await saveEvent(n);location.hash='event-'+n.id;toast('🔁');return}
+ if(a==='type'){
+  readForm();
+  const newType=b.dataset.k;
+  draft.type=newType;
+  if(!draft.editId&&!draft.gearCustom){
+   draft.gear=getGearTemplate(newType);
+  }
+  render();
+  return;
+ }
+ if(a==='resetgear'){
+  readForm();
+  draft.gear=getGearTemplate(draft.type);
+  draft.gearCustom=false;
+  render();
+  toast('✨');
+  return;
+ }
+ if(a==='dtoggle'){readForm();draft[b.dataset.k]=!draft[b.dataset.k];render();return}
+ if(a==='create'){readForm();if(!draft.title.trim())return;
+  const prevEv=draft.editId?EV.find(x=>x.id===draft.editId):null;
+  const locChanged=prevEv&&(prevEv.loc||'').trim()!==(draft.loc||'').trim();
+  let lat=draft.gpx?draft.gpx.pts[0][0]:(locChanged?null:(draft.lat??null));
+  let lon=draft.gpx?draft.gpx.pts[0][1]:(locChanged?null:(draft.lon??null));
+  if((lat==null||lon==null)&&draft.loc.trim()){const g=await geocodeLoc(draft.loc);if(g){lat=g.lat;lon=g.lon;}}
+  const maxSpotsVal=Math.max(0,parseInt(draft.maxSpots,10)||0)||null;
+  const bStyle=draft.bannerStyle||'sport';
+  const bPhoto=bStyle==='photo'?(draft.bannerPhoto||''):'';
+  const base={type:draft.type,title:draft.title.trim(),date:draft.date||today(),time:draft.time,loc:draft.loc||'—',desc:draft.desc,gpx:draft.gpx,vis:draft.vis,bannerStyle:bStyle,bannerPhoto:bPhoto,maxSpots:maxSpotsVal,carpool:draft.carpool,gearOn:draft.gearOn,lat,lon};
+  let n;if(draft.editId){n=EV.find(x=>x.id===draft.editId);if(!n||!mine(n))return;Object.assign(n,base);normalizeWaitlist(n)}else{n={...base,id:uid(),owner:currentActorId(),ownerName:currentActorName()||'—',rsvp:[],cars:[],gear:draft.gearOn?draft.gear.split('\n').map(s=>s.trim()).filter(Boolean).map(text=>({id:uid(),text,by:'',byUid:''})):[]};EV.push(n)}
+  S.ev=n;draft=null;await saveEvent(n);location.hash='event-'+n.id;toast('✅');return}
+ if(a==='share'){share();return}
+ if(a==='gpxshare'){shareGPX();return}
+ if(a==='gpxdl'){dlGPX();return}
+ if(e&&e.date<today()&&['rsvp','join','leave','claim','release','addcar','delcar','addgear','send','etoggle','kick'].includes(a))return;
+ const nm=$('#me');if(nm){S.me=nm.value;localStorage.setItem('sp_me',S.me)}
+ const actor=currentActorName(),actorId=currentActorId();
+ if(a==='etoggle'){if(!mine(e))return;e[b.dataset.k]=e[b.dataset.k]===false}
+ if(a==='kick'){
+  if(!mine(e))return;
+  const target=b.dataset.name.toLowerCase();
+  e.rsvp=(e.rsvp||[]).filter(r=>r.name.toLowerCase()!==target);
+  e.cars=(e.cars||[]).filter(c=>c.driver.toLowerCase()!==target).map(c=>({...c,riders:c.riders.filter(r=>(r.name||r).toLowerCase()!==target)}));
+  e.gear=(e.gear||[]).map(g=>g.by&&g.by.toLowerCase()===target?{...g,by:'',byUid:''}:g);
+  normalizeWaitlist(e);
+ }
+ if(a==='rsvp'){
+  if(!needName())return;
+  const r=e.rsvp.find(r=>(r.uid&&r.uid===actorId)||r.name.toLowerCase()===actor.toLowerCase());
+  const myAv=getUserAvatar(),myBio=getUserBio(),mySp=getUserFavSport();
+  const maxS=parseInt(e.maxSpots,10)||0;
+  let targetStatus=b.dataset.s;
+  if(targetStatus==='ja'&&maxS>0){
+   const curGoing=e.rsvp.filter(x=>x.s==='ja'&&x!==r).length;
+   if(curGoing>=maxS){
+    targetStatus='wachtlijst';
+    toast(L('joined_waitlist'));
+   }
+  }
+  if(r){
+   // Verplaats achteraan in de rij als iemand nieuw op de wachtlijst komt
+   if(targetStatus==='wachtlijst'&&r.s!=='wachtlijst'){
+    e.rsvp=e.rsvp.filter(x=>x!==r);
+    e.rsvp.push({uid:actorId,name:actor,s:'wachtlijst',avatar:myAv,bio:myBio,favSport:mySp});
+   }else{
+    r.s=targetStatus;r.name=actor;r.uid=actorId;r.avatar=myAv;r.bio=myBio;r.favSport=mySp;
+   }
+  }else{
+   e.rsvp.push({uid:actorId,name:actor,s:targetStatus,avatar:myAv,bio:myBio,favSport:mySp});
+  }
+  normalizeWaitlist(e);
+ }
+ if(a==='addcar'){if(!needName())return;const s=Math.max(1,Math.min(8,+$('#seats').value||1));e.cars.push({id:uid(),driverUid:actorId,driver:actor,seats:s,rack:$('#rack').checked,riders:[]});toast('🚗')}
+ if(a==='delcar'){const c=e.cars.find(c=>c.id===b.dataset.id);if(!c||((c.driverUid&&c.driverUid!==actorId)&&c.driver.toLowerCase()!==actor.toLowerCase()))return;e.cars=e.cars.filter(x=>x.id!==c.id)}
+ if(a==='join'){if(!needName())return;const c=e.cars.find(c=>c.id===b.dataset.id);if((c.driverUid&&c.driverUid===actorId)||c.driver.toLowerCase()===actor.toLowerCase())return;
+  e.cars.forEach(x=>x.riders=x.riders.filter(r=>(r.uid?r.uid!==actorId:(r.name||r).toLowerCase()!==actor.toLowerCase())));if(c.riders.length<c.seats)c.riders.push({uid:actorId,name:actor})}
+ if(a==='leave'){const c=e.cars.find(c=>c.id===b.dataset.id);c.riders=c.riders.filter(r=>(r.uid?r.uid!==actorId:(r.name||r).toLowerCase()!==actor.toLowerCase()))}
+ if(a==='claim'){if(!needName())return;const g=e.gear.find(g=>g.id===b.dataset.id);g.by=actor;g.byUid=actorId}
+ if(a==='release'){const g=e.gear.find(g=>g.id===b.dataset.id);if((g.byUid&&g.byUid===actorId)||g.by.toLowerCase()===actor.toLowerCase()||!actor){g.by='';g.byUid=''}else return toast(g.by)}
+ if(a==='addgear'){const i=$('#newgear'),v=i.value.trim();if(!v)return;e.gear.push({id:uid(),text:v,by:'',byUid:''})}
+ await saveEvent(e);render()});
+
+document.addEventListener('change',async ev=>{
+ if(ev.target.id==='prof-avatar-file'){
+  const f=ev.target.files[0];if(!f||!user)return;
+  try{
+   const dataUrl=await compressAvatar(f);
+   try{localStorage.setItem('sp_avatar_'+user.id,dataUrl)}catch(x){}
+   const {data,error}=await sb.auth.updateUser({data:{avatar_url:dataUrl}});
+   if(error)return toast(error.message);
+   if(data.user)user=data.user;
+   for(const evItem of EV){
+    let changed=false;
+    (evItem.rsvp||[]).forEach(r=>{if(r.uid===user.id){r.avatar=dataUrl;changed=true;}});
+    if(changed)await saveEvent(evItem);
+   }
+   toast('✅');
+   openAuthModal();render();
+  }catch(x){}
+  return;
+ }
+ if(ev.target.id==='f-banner-photo'){
+  const f=ev.target.files[0];if(!f||!draft)return;
+  try{
+   toast('Bannerfoto verwerken…',1500);
+   draft.bannerPhoto=await compressBannerPhoto(f);
+   draft.bannerStyle='photo';
+   render();
+  }catch(x){toast('Kon foto niet laden')}
+  return;
+ }
+ if(ev.target.id!=='f-gpx')return;const f=ev.target.files[0];if(!f)return;readForm();
+ const r=new FileReader();r.onload=()=>{try{draft.gpx=parseGPX(r.result);toast(draft.gpx.dist.toFixed(1)+' km')}catch(x){toast('GPX error')}render()};r.readAsText(f)});
+document.addEventListener('input',async ev=>{
+ if(ev.target.id==='me'){S.me=ev.target.value;try{localStorage.setItem('sp_me',S.me);loadNotifs();updateBellBadges()}catch(x){}}
+ if(ev.target.id==='list-search'){
+  const pos=ev.target.selectionStart;
+  searchQ=ev.target.value;
+  await render();
+  const inp=$('#list-search');
+  if(inp){inp.focus();try{inp.setSelectionRange(pos,pos)}catch(x){}}
+ }
+});
+document.addEventListener('keydown',ev=>{
+ if(ev.key!=='Enter')return;
+ const el=ev.target;
+ if(el.tagName==='TEXTAREA')return;
+ const map={
+  'newgear':'[data-act=addgear]',
+  'chatin':'[data-act=send]',
+  'auth-email':'[data-act=dologin], [data-act=dosignup]',
+  'auth-pass':'[data-act=dologin], [data-act=dosignup]',
+  'auth-name':'[data-act=dosignup]',
+  'sb-url':'[data-act=savesb]',
+  'sb-key':'[data-act=savesb]',
+  'seats':'[data-act=addcar]',
+  'f-title':'[data-act=create]',
+  'f-loc':'[data-act=create]',
+  'f-owner':'[data-act=create]',
+  'me':'[data-act=rsvp][data-s=ja]',
+  'prof-name':'[data-act=saveprofile]',
+  'prof-bio':'[data-act=saveprofile]'
+ };
+ if(map[el.id]){
+  ev.preventDefault();
+  const btn=document.querySelector(map[el.id]);
+  if(btn)btn.click();
+ }
+});
+addEventListener('hashchange',render);
+boot();
+</script>
+</body>
+</html>
