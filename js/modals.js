@@ -365,11 +365,11 @@ const chatHtml=()=>msgs.length?msgs.map(m=>{
  const linkCls=isMe?'text-white':'text-orange-700';
  const trigger=`<button type="button" data-act="chatprofile" data-uid="${esc(m.uid||pub.uid||'')}" data-name="${esc(m.name||'')}" class="inline-flex items-center gap-1.5 text-left hover:opacity-85 active:scale-95 transition cursor-pointer"><span class="text-[11px] font-bold underline decoration-dotted underline-offset-2">${esc(m.name)}</span></button>`;
  return`<div class="flex items-end gap-1.5 ${isMe?'justify-end flex-row':'justify-end flex-row-reverse'}">
-  <button type="button" data-act="chatprofile" data-uid="${esc(m.uid||pub.uid||'')}" data-name="${esc(m.name||'')}" class="shrink-0 mb-0.5 hover:opacity-90 active:scale-95 transition cursor-pointer" title="${esc(m.name)}">${avatarBadge(m.name,av,'w-7 h-7 text-[10px]')}</button>
   <div class="max-w-[80%] rounded-2xl px-3 py-1.5 text-sm ${isMe?'bg-orange-500 text-white':'bg-slate-100'} ${linkCls}">
    <div class="opacity-85 mb-0.5">${trigger}</div>
    <div class="whitespace-pre-line">${linkifySafe(m.text)}</div>
   </div>
+  <button type="button" data-act="chatprofile" data-uid="${esc(m.uid||pub.uid||'')}" data-name="${esc(m.name||'')}" class="shrink-0 mb-0.5 hover:opacity-90 active:scale-95 transition cursor-pointer" title="${esc(m.name)}">${avatarBadge(m.name,av,'w-7 h-7 text-[10px]')}</button>
  </div>`;
 }).join(''):`<p class="text-sm text-slate-400">${esc(L('no_msgs'))}</p>`;
 function paintChat(){const c=$('#chat');if(c){c.innerHTML=chatHtml();c.scrollTop=c.scrollHeight}}
