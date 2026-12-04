@@ -247,10 +247,10 @@ const LANGS = {
  }
 };
 
-let curLang = localStorage.getItem('sp_lang') || 'nl';
-if(!LANGS[curLang]) curLang = 'nl';
+let curLang = localStorage.getItem('sp_lang') || 'en';
+if(!LANGS[curLang]) curLang = 'en';
 const L = k => (LANGS[curLang] && LANGS[curLang][k]) || LANGS.nl[k] || k;
-const curLocale = () => (LANGS[curLang] && LANGS[curLang].locale) || 'nl-BE';
+const curLocale = () => (LANGS[curLang] && LANGS[curLang].locale) || 'en-GB';
 
 function setLang(code){
  if(!LANGS[code])return;
