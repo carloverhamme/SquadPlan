@@ -114,7 +114,7 @@ function viewList(h){const td=today();let Lst,ti,sub,emp;
  </header>
  ${offlineBanner()}
  ${sb?'':'<div class="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2 mt-3 flex items-center justify-between"><span>⚠️ Local mode</span><button data-act="modaltab_open" class="underline font-bold">Supabase</button></div>'}
- ${Lst.length?Lst.map(evCard).join(''):`<div class="text-center text-slate-500 py-10">${esc(emp)}${hasActiveFilters?`<br><button data-act="resetfilters" class="mt-3 bg-slate-900 text-white font-bold px-4 py-2 rounded-xl text-sm">${esc(L('clear_filters'))}</button>`:(!EV.length?'<br><button data-act="demo" class="mt-3 bg-orange-500 text-white font-bold px-4 py-2 rounded-xl">Demo</button>':'')}</div>`}`}
+ ${Lst.length?Lst.map(evCard).join(''):`<div class="text-center text-slate-500 py-10">${esc(emp)}${hasActiveFilters?`<br><button data-act="resetfilters" class="mt-3 bg-slate-900 text-white font-bold px-4 py-2 rounded-xl text-sm">${esc(L('clear_filters'))}</button>`:''}</div>`}`}
 
 const tabbar=h=>`<nav class="fixed bottom-0 inset-x-0 z-[1500] bg-white border-t border-slate-200" style="padding-bottom:env(safe-area-inset-bottom,0px)"><div class="max-w-2xl mx-auto grid grid-cols-5">${[['explore','compass',L('nav_explore')],['foryou','sparkles',L('for_you_tab')],['aankomend','calendar-check',L('nav_upcoming')],['geschiedenis','history',L('nav_history')],['nieuw','circle-plus',L('nav_new')]].map(([k,i,l])=>`<button data-act="${k==='nieuw'?'new':'go'}" data-h="${k}" class="py-2 flex flex-col items-center gap-0.5 text-[11px] font-bold ${h===k?'text-orange-500':'text-slate-400'}">${ic(i,'w-5 h-5')}${esc(l)}</button>`).join('')}</div></nav>`;
 
@@ -280,7 +280,7 @@ function viewProfilePage(hashStr){
  }).sort((a,b)=>(a.date||'').localeCompare(b.date||''));
  const userPastEvents=userEvents.filter(item=>item.date<today()).sort((a,b)=>(b.date||'').localeCompare(a.date||''));
  const userFutureEvents=userEvents.filter(item=>item.date>=today()).sort((a,b)=>(a.date||'').localeCompare(b.date||''));
- console.log('Length of userEvents:', userEvents.length, 'userPastEvents:', userPastEvents.length, 'userFutureEvents:', userFutureEvents.length);
+//  console.log('Length of userEvents:', userEvents.length, 'userPastEvents:', userPastEvents.length, 'userFutureEvents:', userFutureEvents.length);
 
  const totalEvents=userEvents.length;
  const totalKm=Math.round(userEvents.reduce((acc,item)=>acc+(item.gpx&&isFinite(item.gpx.dist)?+item.gpx.dist:0),0));

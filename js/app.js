@@ -381,6 +381,14 @@ document.addEventListener('input',async ev=>{
  }
 });
 document.addEventListener('keydown',ev=>{
+ if(ev.key==='Escape'){
+  const m=$('#modal');
+  if(m&&!m.classList.contains('hidden')){
+   ev.preventDefault();
+   closeModal();
+  }
+  return;
+ }
  if(ev.key!=='Enter')return;
  const el=ev.target;
  if(el.tagName==='TEXTAREA')return;
