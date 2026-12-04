@@ -220,8 +220,8 @@ function viewNew(){const d=draft;
  ${lbl(L('f_loc'))}<input id="f-loc" class="${inp}" value="${esc(d.loc)}">
  ${lbl(L('f_vis'))}<div class="grid grid-cols-2 gap-2">${[['public',L('vis_public'),L('f_vis_pub_sub')],['private',L('vis_private'),L('f_vis_priv_sub')]].map(([k,l,s])=>`<button data-act="vis" data-k="${k}" class="py-2.5 rounded-xl border-2 text-sm font-bold ${d.vis===k?'bg-slate-900 border-slate-900 text-white':'border-slate-200'}">${l}<div class="text-[10px] font-normal opacity-70">${esc(s)}</div></button>`).join('')}</div>
  ${lbl(L('f_banner'))}
- <div class="grid grid-cols-3 gap-2">
-  ${[['sport','palette',L('banner_sport')],['photo','image',L('banner_photo')],['none','minus-circle',L('banner_none')]].map(([k,i,l])=>`<button data-act="bannermode" data-k="${k}" class="py-2.5 px-2 rounded-xl border-2 text-xs font-bold flex items-center justify-center gap-1.5 transition ${(d.bannerStyle||'sport')===k?'bg-slate-900 border-slate-900 text-white':'border-slate-200 text-slate-700'}">${ic(i,'w-3.5 h-3.5')}<span>${esc(l)}</span></button>`).join('')}
+ <div class="grid grid-cols-2 gap-2">
+  ${[['sport','palette',L('banner_sport')],['photo','image',L('banner_photo')]].map(([k,i,l])=>`<button data-act="bannermode" data-k="${k}" class="py-2.5 px-2 rounded-xl border-2 text-xs font-bold flex items-center justify-center gap-1.5 transition ${(d.bannerStyle||'sport')===k?'bg-slate-900 border-slate-900 text-white':'border-slate-200 text-slate-700'}">${ic(i,'w-3.5 h-3.5')}<span>${esc(l)}</span></button>`).join('')}
  </div>
  ${(d.bannerStyle||'sport')==='photo'?`
   <div class="mt-2.5 space-y-2">
